@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate release icons from the tracked Josette artwork.
+"""Generate release icons from the tracked source artwork.
 
 Requires Pillow. Generated files are checked in, so Pillow is only needed when
 regenerating them.
