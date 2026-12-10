@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "shims.h"
 #include "funcs.h"
+#include "wpj2_patches.h"
 
 RECOMP_FUNC void func_800A4ED8(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -11708,7 +11709,7 @@ L_800A9E38:
     // 0x800A9E78: lwc1        $f4, 0x30($t5)
     ctx->f4.u32l = MEM_W(ctx->r13, 0X30);
     // 0x800A9E7C: lui         $at, 0x4340
-    ctx->r1 = S32(0X4340 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X4340 << 16, WPJ2_WS_CENTER)); /* WPJ2 patch */
     // 0x800A9E80: mtc1        $at, $f18
     ctx->f18.u32l = ctx->r1;
     // 0x800A9E84: neg.s       $f10, $f4
@@ -12795,7 +12796,7 @@ L_800AA558:
     // 0x800AA5B8: mtc1        $t9, $f16
     ctx->f16.u32l = ctx->r25;
     // 0x800AA5BC: lui         $at, 0x4320
-    ctx->r1 = S32(0X4320 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X4320 << 16, WPJ2_WS_CENTER)); /* WPJ2 patch */
     // 0x800AA5C0: cvt.s.w     $f6, $f16
     CHECK_FR(ctx, 6);
     CHECK_FR(ctx, 16);
@@ -12914,7 +12915,7 @@ L_800AA64C:
     // 0x800AA64C: lwc1        $f6, 0x16C($sp)
     ctx->f6.u32l = MEM_W(ctx->r29, 0X16C);
     // 0x800AA650: lui         $at, 0x4074
-    ctx->r1 = S32(0X4074 << 16);
+    ctx->r1 = S32(wpj2_ws_f64_hi(0X4074 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AA654: mtc1        $at, $f9
     ctx->f_odd[(9 - 1) * 2] = ctx->r1;
     // 0x800AA658: mtc1        $zero, $f8
@@ -12939,7 +12940,7 @@ L_800AA64C:
     // 0x800AA66C: nop
 
     // 0x800AA670: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AA674: mtc1        $at, $f4
     ctx->f4.u32l = ctx->r1;
     // 0x800AA678: lwc1        $f10, 0x16C($sp)
@@ -12963,7 +12964,7 @@ L_800AA64C:
     // 0x800AA68C: swc1        $f18, 0x158($sp)
     MEM_W(0X158, ctx->r29) = ctx->f18.u32l;
     // 0x800AA690: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AA694: mtc1        $at, $f8
     ctx->f8.u32l = ctx->r1;
     // 0x800AA698: nop
@@ -13001,7 +13002,7 @@ L_800AA6A0:
     MEM_W(0X164, ctx->r29) = ctx->f16.u32l;
 L_800AA6C8:
     // 0x800AA6C8: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AA6CC: mtc1        $at, $f18
     ctx->f18.u32l = ctx->r1;
     // 0x800AA6D0: lwc1        $f6, 0x164($sp)
@@ -13023,7 +13024,7 @@ L_800AA6C8:
     // 0x800AA6E4: nop
 
     // 0x800AA6E8: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AA6EC: mtc1        $at, $f8
     ctx->f8.u32l = ctx->r1;
     // 0x800AA6F0: nop
@@ -14432,7 +14433,7 @@ L_800AAFBC:
     // 0x800AB00C: mtc1        $t5, $f18
     ctx->f18.u32l = ctx->r13;
     // 0x800AB010: lui         $at, 0x4320
-    ctx->r1 = S32(0X4320 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X4320 << 16, WPJ2_WS_CENTER)); /* WPJ2 patch */
     // 0x800AB014: cvt.s.w     $f8, $f18
     CHECK_FR(ctx, 8);
     CHECK_FR(ctx, 18);
@@ -14552,7 +14553,7 @@ L_800AB0A0:
     // 0x800AB0A0: lwc1        $f6, 0x16C($sp)
     ctx->f6.u32l = MEM_W(ctx->r29, 0X16C);
     // 0x800AB0A4: lui         $at, 0x4074
-    ctx->r1 = S32(0X4074 << 16);
+    ctx->r1 = S32(wpj2_ws_f64_hi(0X4074 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AB0A8: mtc1        $at, $f17
     ctx->f_odd[(17 - 1) * 2] = ctx->r1;
     // 0x800AB0AC: mtc1        $zero, $f16
@@ -14577,7 +14578,7 @@ L_800AB0A0:
     // 0x800AB0C0: nop
 
     // 0x800AB0C4: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AB0C8: mtc1        $at, $f10
     ctx->f10.u32l = ctx->r1;
     // 0x800AB0CC: lwc1        $f18, 0x16C($sp)
@@ -14601,7 +14602,7 @@ L_800AB0A0:
     // 0x800AB0E0: swc1        $f4, 0x158($sp)
     MEM_W(0X158, ctx->r29) = ctx->f4.u32l;
     // 0x800AB0E4: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AB0E8: mtc1        $at, $f16
     ctx->f16.u32l = ctx->r1;
     // 0x800AB0EC: nop
@@ -14639,7 +14640,7 @@ L_800AB0F4:
     MEM_W(0X164, ctx->r29) = ctx->f8.u32l;
 L_800AB11C:
     // 0x800AB11C: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AB120: mtc1        $at, $f4
     ctx->f4.u32l = ctx->r1;
     // 0x800AB124: lwc1        $f6, 0x164($sp)
@@ -14661,7 +14662,7 @@ L_800AB11C:
     // 0x800AB138: nop
 
     // 0x800AB13C: lui         $at, 0x43A0
-    ctx->r1 = S32(0X43A0 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X43A0 << 16, WPJ2_WS_WIDTH)); /* WPJ2 patch */
     // 0x800AB140: mtc1        $at, $f16
     ctx->f16.u32l = ctx->r1;
     // 0x800AB144: nop
@@ -16044,7 +16045,7 @@ L_800ABA20:
     // 0x800ABA28: addiu       $t7, $t6, 0x1
     ctx->r15 = ADD32(ctx->r14, 0X1);
     // 0x800ABA2C: slti        $at, $t7, 0x8
-    ctx->r1 = SIGNED(ctx->r15) < 0X8 ? 1 : 0;
+    ctx->r1 = SIGNED(ctx->r15) < wpj2_ws_columns(0X8, 64) ? 1 : 0; /* WPJ2 patch */
     // 0x800ABA30: addiu       $t9, $t5, 0x40
     ctx->r25 = ADD32(ctx->r13, 0X40);
     // 0x800ABA34: sw          $t9, 0x1C0($sp)

@@ -253,6 +253,32 @@ else()
     message(STATUS "N64ModernRuntime ControllerPak patch already present")
 endif()
 
+# RT64: let a widescreen scissor anchored to the right edge reach the last
+# column of the image (src/graphics/widescreen_dl.cpp).
+set(WPJ2_RT64_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/RT64")
+set(WPJ2_RT64_EDGE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/RT64/right-edge-alignment.patch")
+file(READ "${WPJ2_RT64_DIR}/src/render/rt64_framebuffer_renderer.cpp" wpj2_rt64_fb_renderer_source)
+string(FIND "${wpj2_rt64_fb_renderer_source}" "WPJ2: an edge at or past the right side" wpj2_rt64_edge_marker)
+if(wpj2_rt64_edge_marker EQUAL -1)
+    execute_process(
+        COMMAND git -C "${WPJ2_RT64_DIR}" apply --check "${WPJ2_RT64_EDGE_PATCH}"
+        RESULT_VARIABLE rt64_edge_can_apply
+        OUTPUT_QUIET ERROR_QUIET)
+    if(rt64_edge_can_apply EQUAL 0)
+        execute_process(
+            COMMAND git -C "${WPJ2_RT64_DIR}" apply "${WPJ2_RT64_EDGE_PATCH}"
+            RESULT_VARIABLE rt64_edge_result)
+        if(NOT rt64_edge_result EQUAL 0)
+            message(FATAL_ERROR "Applying ${WPJ2_RT64_EDGE_PATCH} failed")
+        endif()
+        message(STATUS "Applied RT64 patch: right-edge-alignment.patch")
+    else()
+        message(FATAL_ERROR "Cannot apply ${WPJ2_RT64_EDGE_PATCH}; unexpected RT64 changes")
+    endif()
+else()
+    message(STATUS "RT64 right edge patch already present")
+endif()
+
 # Guard GCC-only warning flags in the runtime for MSVC builds.
 set(WPJ2_RUNTIME_WARN_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/N64ModernRuntime/msvc-warning-flags.patch")
 set(WPJ2_RUNTIME_LIBRECOMP_CMAKE "${WPJ2_RUNTIME_DIR}/librecomp/CMakeLists.txt")
@@ -446,6 +472,8 @@ add_executable(wpj2
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/game_hooks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/bird_cursor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/speed_control.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game/widescreen.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics/widescreen_dl.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/devtools/devtools.cpp
     ${WPJ2_ICON_RC}
 )

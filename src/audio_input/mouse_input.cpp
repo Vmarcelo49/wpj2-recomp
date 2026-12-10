@@ -5,6 +5,7 @@
 #include "mouse_input.hpp"
 
 #include "bird_cursor.hpp"
+#include "widescreen.hpp"
 
 #include <SDL.h>
 
@@ -86,20 +87,23 @@ namespace {
             *inside = false;
             return;
         }
+        // 4:3 picture fitted to the window. In the expanded view (widescreen
+        // or stretch) a wider window shows more game pixels to the sides at
+        // the same scale, so x may fall outside 0..320.
+        const float aspect = kScreenW / kScreenH;
+        const bool expand = g_fill_window.load() && float(ww) / float(wh) > aspect;
         float rx = 0.0f, ry = 0.0f, rw = float(ww), rh = float(wh);
-        if (!g_fill_window.load()) {
-            const float aspect = kScreenW / kScreenH;
-            if (float(ww) / float(wh) > aspect) {
-                rw = float(wh) * aspect;
-                rx = (float(ww) - rw) / 2.0f;
-            } else {
-                rh = float(ww) / aspect;
-                ry = (float(wh) - rh) / 2.0f;
-            }
+        if (float(ww) / float(wh) > aspect) {
+            rw = float(wh) * aspect;
+            rx = (float(ww) - rw) / 2.0f;
+        } else {
+            rh = float(ww) / aspect;
+            ry = (float(wh) - rh) / 2.0f;
         }
         *sx = (float(wx) - rx) * kScreenW / rw;
         *sy = (float(wy) - ry) * kScreenH / rh;
-        *inside = *sx >= 0.0f && *sy >= 0.0f && *sx < kScreenW && *sy < kScreenH;
+        const float left = expand ? -rx * kScreenW / rw : 0.0f;
+        *inside = *sx >= left && *sy >= 0.0f && *sx < kScreenW - left && *sy < kScreenH;
     }
 
     // Main thread only.
@@ -213,7 +217,8 @@ void apply(uint16_t* buttons, float* stick_x, float* stick_y) {
 
     // Called every frame so bird::available() stays current; only moves the
     // pointer while the mouse owns it.
-    bird::move_to(std::clamp(x, 0.0f, kScreenW - 1.0f), std::clamp(y, 0.0f, kScreenH - 1.0f),
+    const float view_left = widescreen::visible_left();
+    bird::move_to(std::clamp(x, view_left, kScreenW - 1.0f - view_left), std::clamp(y, 0.0f, kScreenH - 1.0f),
                   owner && moved);
 }
 

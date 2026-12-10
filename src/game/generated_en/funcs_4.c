@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "shims.h"
 #include "funcs.h"
+#include "wpj2_patches.h"
 
 RECOMP_FUNC void SoundDebugMenu_SfxOneShotTest(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -5020,7 +5021,7 @@ L_80023964:
     NAN_CHECK(ctx->f12.fl); NAN_CHECK(ctx->f8.fl);
     ctx->f18.fl = MUL_S(ctx->f12.fl, ctx->f8.fl);
     // 0x800239B8: lwc1        $f5, -0x1C50($at)
-    ctx->f_odd[(5 - 1) * 2] = MEM_W(ctx->r1, -0X1C50);
+    ctx->f_odd[(5 - 1) * 2] = wpj2_ws_f64_hi(MEM_W(ctx->r1, -0X1C50), WPJ2_WS_WIDEN); /* WPJ2 patch */
     // 0x800239BC: lwc1        $f4, -0x1C4C($at)
     ctx->f4.u32l = MEM_W(ctx->r1, -0X1C4C);
     // 0x800239C0: add.s       $f16, $f10, $f18
@@ -5049,7 +5050,7 @@ L_80023964:
     // 0x800239D4: nop
 
     // 0x800239D8: lui         $at, 0x4302
-    ctx->r1 = S32(0X4302 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0X4302 << 16, WPJ2_WS_WIDEN)); /* WPJ2 patch */
     // 0x800239DC: mtc1        $at, $f8
     ctx->f8.u32l = ctx->r1;
     // 0x800239E0: nop
@@ -5072,7 +5073,7 @@ L_800239F8:
     // 0x800239FC: lwc1        $f18, 0x24($sp)
     ctx->f18.u32l = MEM_W(ctx->r29, 0X24);
     // 0x80023A00: lwc1        $f7, -0x1C48($at)
-    ctx->f_odd[(7 - 1) * 2] = MEM_W(ctx->r1, -0X1C48);
+    ctx->f_odd[(7 - 1) * 2] = wpj2_ws_f64_hi(MEM_W(ctx->r1, -0X1C48), WPJ2_WS_WIDEN); /* WPJ2 patch */
     // 0x80023A04: lwc1        $f6, -0x1C44($at)
     ctx->f6.u32l = MEM_W(ctx->r1, -0X1C44);
     // 0x80023A08: cvt.d.s     $f16, $f18
@@ -5095,7 +5096,7 @@ L_800239F8:
     // 0x80023A18: nop
 
     // 0x80023A1C: lui         $at, 0xC302
-    ctx->r1 = S32(0XC302 << 16);
+    ctx->r1 = S32(wpj2_ws_f32(0XC302 << 16, WPJ2_WS_WIDEN)); /* WPJ2 patch */
     // 0x80023A20: mtc1        $at, $f4
     ctx->f4.u32l = ctx->r1;
     // 0x80023A24: nop

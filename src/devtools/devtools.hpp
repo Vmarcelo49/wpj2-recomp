@@ -20,6 +20,10 @@
  *   watch ADDR TYPE [NAME]     log the value whenever it changes
  *   unwatch [ADDR]
  *   dump FILE                  big-endian RDRAM image (8 MiB)
+ *   gfxdump BASE [N=1]         capture the next N display lists the game
+ *                              submits: BASE_<n>.bin (RDRAM at submit time)
+ *                              and BASE_<n>.txt (list range, microcode);
+ *                              scripts/dev/gbi_dump.py decodes them
  *   speed N                    fast forward at N x (1 = normal speed)
  *   scene S R                  request a jump to scene S, room R
  *   debugmenu on|off           developer menu (R opens it in game)

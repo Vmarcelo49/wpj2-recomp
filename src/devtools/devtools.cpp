@@ -7,6 +7,7 @@
 #include "game_hooks.hpp"
 #include "game_memory.hpp"
 #include "mouse_input.hpp"
+#include "rt64_renderer.hpp"
 #include "speed_control.hpp"
 
 #include <SDL.h>
@@ -372,6 +373,14 @@ bool execute(const std::string& line) {
     }
     if (cmd == "dump") {
         do_dump(args.size() > 1 ? arg(1) : "ram_" + std::to_string(g_frame) + ".bin");
+        return true;
+    }
+    if (cmd == "gfxdump") {
+        long long count = 1;
+        parse_int(arg(2), &count);
+        const auto base = output_path(args.size() > 1 ? arg(1) : "gfx_" + std::to_string(g_frame));
+        request_gfx_capture(base.string(), int(std::clamp(count, 1LL, 64LL)));
+        log("gfxdump " + base.string() + " x" + std::to_string(count));
         return true;
     }
     if (cmd == "speed") {

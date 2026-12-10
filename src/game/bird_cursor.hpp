@@ -12,8 +12,9 @@ namespace wpj2::bird {
 bool available();
 
 // Game thread, once per controller read: finds the active pointer and, when
-// `moved` is true, places it at an N64 screen pixel (0..319, 0..239), within
-// the bounds the game itself enforces.
+// `moved` is true, places it at an N64 screen pixel (0..319, 0..239; x may
+// extend past both edges in widescreen), within the bounds the game itself
+// enforces.
 void move_to(float screen_x, float screen_y, bool moved);
 
 } // namespace wpj2::bird

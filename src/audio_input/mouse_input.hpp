@@ -28,8 +28,8 @@ void init(SDL_Window* window);
 void set_enabled(bool enabled);
 bool enabled();
 
-// The game picture fills the whole window (stretch) or keeps 4:3 with
-// borders (integer scaling); the pointer mapping follows the same rule.
+// The picture expands to the window's shape (widescreen, or the stretch
+// scaling mode) or keeps 4:3 with borders; the pointer mapping follows.
 void set_fill_window(bool fill);
 
 // Main thread: SDL mouse/window events. Returns true when consumed.

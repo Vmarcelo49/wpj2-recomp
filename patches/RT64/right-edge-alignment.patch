@@ -1,0 +1,17 @@
+diff --git a/src/render/rt64_framebuffer_renderer.cpp b/src/render/rt64_framebuffer_renderer.cpp
+index 9fae0d4..fca2836 100644
+--- a/src/render/rt64_framebuffer_renderer.cpp
++++ b/src/render/rt64_framebuffer_renderer.cpp
+@@ -63,8 +63,11 @@ namespace RT64 {
+                 }
+             };
+ 
++            // WPJ2: an edge at or past the right side of the image stays there, so
++            // a scissor anchored to the right edge reaches the last column.
++            const int32_t fullWidth = static_cast<int32_t>(std::ceil(fbWidth * resScale.x));
+             auto correctMisalignment = [=](int32_t coord, uint16_t origin) {
+-                if (origin < G_EX_ORIGIN_NONE) {
++                if ((origin < G_EX_ORIGIN_NONE) && (coord < fullWidth)) {
+                     return int32_t(coord - (coord % std::lround(resScale[1]))) - horizontalMisalignment;
+                 }
+                 else {

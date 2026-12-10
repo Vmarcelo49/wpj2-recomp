@@ -62,6 +62,7 @@
 #include "devtools.hpp"
 #include "game_hooks.hpp"
 #include "speed_control.hpp"
+#include "widescreen.hpp"
 
 // Toggle renderer scaling mode (integer ↔ stretch). Defined in rt64_renderer.cpp.
 namespace wpj2 {
@@ -78,6 +79,7 @@ extern const char* get_rom_name();
 // Global SDL window pointer used by gfx callbacks (declared before use).
 static SDL_Window* g_sdl_window = nullptr;
 static bool g_fullscreen = false;
+static bool g_integer_scaling = true;
 static constexpr const char* WPJ2_WINDOW_TITLE = "Wonder Project J2 - Recompiled";
 
 // Shows fast forward / developer menu state in the window title. Main thread.
@@ -201,7 +203,15 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
                     break;
                 case SDL_SCANCODE_F9:
                     // F9 avoids conflicting with the S/D-pad-down game input.
-                    wpj2::mouse::set_fill_window(!wpj2::toggle_renderer_scaling());
+                    g_integer_scaling = wpj2::toggle_renderer_scaling();
+                    wpj2::mouse::set_fill_window(!g_integer_scaling || wpj2::widescreen::enabled());
+                    break;
+                case SDL_SCANCODE_F10:
+                    // Widescreen: show more of the 2D world beside the 4:3 view.
+                    if (!event.key.repeat) {
+                        wpj2::widescreen::set_enabled(!wpj2::widescreen::enabled());
+                        wpj2::mouse::set_fill_window(!g_integer_scaling || wpj2::widescreen::enabled());
+                    }
                     break;
                 case SDL_SCANCODE_F11:
                     // Toggle fullscreen
@@ -217,6 +227,9 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
             }
         }
     }
+    int window_w = 0, window_h = 0;
+    SDL_GetWindowSize(g_sdl_window, &window_w, &window_h);
+    wpj2::widescreen::set_window_size(window_w, window_h);
     wpj2::mouse::refresh_cursor();
     update_window_title();
 }
@@ -347,12 +360,19 @@ int main(int argc, char** argv) {
         SDL_SetWindowFullscreen(g_sdl_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
     const bool integer_scaling = env_flag("WPJ2_INTEGER_SCALING", true);
+    g_integer_scaling = integer_scaling;
     wpj2::set_renderer_scaling(integer_scaling);
+    {
+        int window_w = 0, window_h = 0;
+        SDL_GetWindowSize(g_sdl_window, &window_w, &window_h);
+        wpj2::widescreen::set_window_size(window_w, window_h);
+    }
+    wpj2::widescreen::set_enabled(env_flag("WPJ2_WIDESCREEN", true));
     wpj2::audio_set_volume(env_volume());
 
     // Mouse steers Bird (the game's cursor); on by default.
     wpj2::mouse::init(g_sdl_window);
-    wpj2::mouse::set_fill_window(!integer_scaling);
+    wpj2::mouse::set_fill_window(!integer_scaling || wpj2::widescreen::enabled());
     wpj2::mouse::set_enabled(env_flag("WPJ2_MOUSE", true));
 
     // Fast forward speed (Tab / F6) and the developer menu (F8).

@@ -25,6 +25,7 @@
 
 #include "bird_cursor.hpp"
 #include "game_memory.hpp"
+#include "widescreen.hpp"
 
 #include <algorithm>
 #include <atomic>
@@ -108,7 +109,10 @@ namespace {
         float floor_y = mem::read_f32(kFloorY);
         if (!std::isfinite(floor_y) || std::fabs(floor_y) > 240.0f) floor_y = kDefaultFloorY;
         const float min_y = std::min(floor_y + kBirdFloorMargin, kBirdMaxY);
-        mem::write_f32(entity + kEntityX, std::clamp(x, -kBirdMaxX, kBirdMaxX));
+        // The game's own bound (func_80023634) is widened by the widescreen
+        // margin through a code patch; match it.
+        const float max_x = kBirdMaxX + float(widescreen::margin());
+        mem::write_f32(entity + kEntityX, std::clamp(x, -max_x, max_x));
         mem::write_f32(entity + kEntityY, std::clamp(y, min_y, kBirdMaxY));
     }
 }

@@ -11,6 +11,8 @@
 
 #include "rt64_renderer.hpp"
 #include "game_memory.hpp"
+#include "widescreen.hpp"
+#include "widescreen_dl.hpp"
 
 #include "ultramodern/renderer_context.hpp"
 #include "ultramodern/ultra64.h"
@@ -28,6 +30,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <atomic>
+#include <mutex>
+#include <string>
 #include <memory>
 
 namespace wpj2 {
@@ -79,6 +83,7 @@ struct RT64RendererContext::Impl {
     std::unique_ptr<RT64::Application> app;
     RT64::Application::SetupResult setup_result = RT64::Application::SetupResult::Success;
     bool integer_scaling = true;  // default: integer scaling
+    bool widescreen_applied = false;  // aspect configured for widescreen
     ultramodern::renderer::GraphicsApi graphics_api =
         ultramodern::renderer::GraphicsApi::Auto;
     bool valid_ = false;
@@ -101,6 +106,40 @@ struct RT64RendererContext::Impl {
 };
 
 static bool g_launcher_integer_scaling = true;
+
+// Display list capture requested by the developer tools.
+static std::mutex g_capture_mutex;
+static std::string g_capture_base;
+static int g_capture_left = 0;
+static int g_capture_index = 0;
+
+static void capture_display_list(const OSTask* task, uint32_t dl_start, uint32_t dl_end,
+                                 RT64::GBIUCode ucode) {
+    std::string base;
+    int index = 0;
+    {
+        std::lock_guard<std::mutex> lock(g_capture_mutex);
+        if (g_capture_left <= 0) return;
+        --g_capture_left;
+        index = g_capture_index++;
+        base = g_capture_base;
+    }
+    const std::string stem = base + "_" + std::to_string(index);
+    std::string error;
+    if (!wpj2::mem::dump(stem + ".bin", &error)) {
+        fprintf(stderr, "[WPJ2/RT64] gfx capture failed: %s\n", error.c_str());
+        return;
+    }
+    if (FILE* info = std::fopen((stem + ".txt").c_str(), "w")) {
+        std::fprintf(info, "dl_start=0x%08X\ndl_end=0x%08X\ntype=%u\nflags=0x%X\n"
+                           "ucode=0x%08X\nucode_data=0x%08X\nucode_data_size=0x%X\ngbi=%u\n",
+                     dl_start, dl_end, unsigned(task->t.type), unsigned(task->t.flags),
+                     uint32_t(task->t.ucode), uint32_t(task->t.ucode_data),
+                     unsigned(task->t.ucode_data_size), unsigned(ucode));
+        std::fclose(info);
+    }
+    fprintf(stderr, "[WPJ2/RT64] gfx capture %s (dl 0x%08X..0x%08X)\n", stem.c_str(), dl_start, dl_end);
+}
 
 RT64RendererContext::RT64RendererContext(uint8_t* rdram,
                                          ultramodern::renderer::WindowHandle window_handle,
@@ -205,9 +244,8 @@ RT64RendererContext::RT64RendererContext(uint8_t* rdram,
 
         pimpl_->valid_ = true;
         pimpl_->initialized = true;
-        if (!g_launcher_integer_scaling) {
-            set_scaling(false);
-        }
+        pimpl_->integer_scaling = g_launcher_integer_scaling;
+        apply_display_config();
         fprintf(stderr, "[WPJ2/RT64] Application setup successful\n");
     } else {
         fprintf(stderr, "[WPJ2/RT64] Application setup FAILED (result=%d, api=%d)\n",
@@ -337,7 +375,14 @@ void RT64RendererContext::send_dl(const OSTask* task) {
     // isHLE=false: RT64 interprets raw RDP commands (NOT what we want —
     //   the RSP graphics microcode is not recompiled, so the display list
     //   is still in GBI format, not RDP format)
-    pimpl_->app->processDisplayLists(pimpl_->rdram, dl_start, dl_end, true);
+    capture_display_list(task, dl_start, dl_end, interpreter->hleGBI->ucode);
+
+    // Widescreen: move the widened 2D back into place (see widescreen_dl.cpp).
+    if (pimpl_->widescreen_applied != widescreen::enabled()) {
+        apply_display_config();
+    }
+    const uint32_t start = widescreen_dl::prepare(pimpl_->rdram, dl_start, dl_end, widescreen::margin());
+    pimpl_->app->processDisplayLists(pimpl_->rdram, start, start == dl_start ? dl_end : 0, true);
 }
 
 void RT64RendererContext::update_screen() {
@@ -375,43 +420,37 @@ bool RT64RendererContext::toggle_scaling() {
     if (!pimpl_->initialized || !pimpl_->app) {
         return pimpl_->integer_scaling;
     }
-
     pimpl_->integer_scaling = !pimpl_->integer_scaling;
-
-    if (pimpl_->integer_scaling) {
-        // Integer scaling: use the largest integer multiple that fits the window.
-        // Maintains 4:3 aspect ratio. Black borders if window isn't a multiple.
-        pimpl_->app->userConfig.resolution = RT64::UserConfiguration::Resolution::WindowIntegerScale;
-        pimpl_->app->userConfig.aspectRatio = RT64::UserConfiguration::AspectRatio::Original;
-        fprintf(stderr, "[WPJ2/RT64] Scaling: INTEGER (4:3, black borders if needed)\n");
-    } else {
-        // Stretch to screen: fill entire window, ignore aspect ratio.
-        // No black borders, but image may be distorted if window isn't 4:3.
-        pimpl_->app->userConfig.resolution = RT64::UserConfiguration::Resolution::Original;
-        pimpl_->app->userConfig.aspectRatio = RT64::UserConfiguration::AspectRatio::Expand;
-        fprintf(stderr, "[WPJ2/RT64] Scaling: STRETCH (fill window, may distort)\n");
-    }
-
-    // Apply the new configuration. discardFBs=false to avoid flicker.
-    pimpl_->app->updateUserConfig(false);
-
+    apply_display_config();
     return pimpl_->integer_scaling;
 }
 
 void RT64RendererContext::set_scaling(bool integer_scaling) {
-    if (!pimpl_->initialized || !pimpl_->app || pimpl_->integer_scaling == integer_scaling) {
-        pimpl_->integer_scaling = integer_scaling;
-        return;
-    }
-
+    const bool changed = pimpl_->integer_scaling != integer_scaling;
     pimpl_->integer_scaling = integer_scaling;
-    if (integer_scaling) {
-        pimpl_->app->userConfig.resolution = RT64::UserConfiguration::Resolution::WindowIntegerScale;
-        pimpl_->app->userConfig.aspectRatio = RT64::UserConfiguration::AspectRatio::Original;
-    } else {
-        pimpl_->app->userConfig.resolution = RT64::UserConfiguration::Resolution::Original;
-        pimpl_->app->userConfig.aspectRatio = RT64::UserConfiguration::AspectRatio::Expand;
+    if (changed && pimpl_->initialized && pimpl_->app) {
+        apply_display_config();
     }
+}
+
+// Integer: render at the largest whole multiple of 240 lines that fits the
+// window. Stretch: render at 1x. The picture keeps the game's 4:3 unless
+// widescreen is on (or in stretch mode), where it expands to the window's
+// shape: RT64 widens 3D on its own and the widescreen pass widens the 2D.
+void RT64RendererContext::apply_display_config() {
+    if (!pimpl_->initialized || !pimpl_->app) return;
+    auto& cfg = pimpl_->app->userConfig;
+    const bool wide = widescreen::enabled();
+    cfg.resolution = pimpl_->integer_scaling ? RT64::UserConfiguration::Resolution::WindowIntegerScale
+                                             : RT64::UserConfiguration::Resolution::Original;
+    cfg.aspectRatio = (wide || !pimpl_->integer_scaling) ? RT64::UserConfiguration::AspectRatio::Expand
+                                                         : RT64::UserConfiguration::AspectRatio::Original;
+    cfg.extAspectRatio = wide ? RT64::UserConfiguration::AspectRatio::Expand
+                              : RT64::UserConfiguration::AspectRatio::Original;
+    pimpl_->widescreen_applied = wide;
+    fprintf(stderr, "[WPJ2/RT64] Scaling: %s, picture: %s\n",
+            pimpl_->integer_scaling ? "integer" : "stretch", wide ? "widescreen" : "4:3");
+    // discardFBs=false avoids flicker.
     pimpl_->app->updateUserConfig(false);
 }
 
@@ -438,6 +477,13 @@ bool toggle_renderer_scaling() {
         return g_active_renderer->toggle_scaling();
     }
     return true;
+}
+
+void request_gfx_capture(const std::string& base_path, int count) {
+    std::lock_guard<std::mutex> lock(g_capture_mutex);
+    g_capture_base = base_path;
+    g_capture_left = count;
+    g_capture_index = 0;
 }
 
 void set_renderer_scaling(bool integer_scaling) {

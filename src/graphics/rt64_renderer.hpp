@@ -23,6 +23,7 @@
 #include "ultramodern/ultra64.h"
 
 #include <memory>
+#include <string>
 
 namespace wpj2 {
 
@@ -51,10 +52,19 @@ public:
     // Apply scaling mode selected by the launcher before the first frame.
     void set_scaling(bool integer_scaling);
 
+    // Re-applies resolution and aspect from the scaling mode and the
+    // widescreen setting (src/game/widescreen.hpp).
+    void apply_display_config();
+
 private:
     struct Impl;
     std::unique_ptr<Impl> pimpl_;
 };
+
+// Developer tools: write the next `count` display lists the game submits,
+// each as a big-endian RDRAM image `<base>_<n>.bin` plus `<base>_<n>.txt`
+// with the task's display list range and microcode. Any thread.
+void request_gfx_capture(const std::string& base_path, int count);
 
 std::unique_ptr<ultramodern::renderer::RendererContext>
 create_rt64_render_context(uint8_t* rdram,
