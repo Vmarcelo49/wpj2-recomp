@@ -116,7 +116,8 @@ Input:
 
 **Play** saves the INI config, prepares the ROM and launches the matching
 executable. **Controls** opens a sheet with the keyboard, mouse, gamepad and
-in-game hotkeys.
+in-game hotkeys. The same sheet opens in game with Esc or F1: both are drawn by
+`draw_controls_panel` in `src/ui/controls_panel.cpp`.
 
 For automated checks, `WPJ2_LAUNCHER_SCRIPT=<file>` feeds scripted input, one
 command per frame, in design coordinates: `move X Y`, `click X Y`,

@@ -126,6 +126,7 @@ is running.
 
 | Key | Action |
 |---|---|
+| **Esc** or **F1** | Controls panel (pauses the game); the same key closes it |
 | **Tab** (hold) | Fast forward |
 | **F6** | Fast forward on / off |
 | **F7** | Change the fast-forward speed (2x, 3x, 4x, 6x, 8x) |
@@ -134,6 +135,10 @@ is running.
 | **F9** | Toggle integer scaling ↔ stretch to screen |
 | **F10** | Widescreen on / off |
 | **F11** | Toggle fullscreen |
+
+The controls panel is the launcher's Controls page drawn over the game: every
+keyboard, mouse and gamepad binding and these hotkeys. The game is paused while
+it is open (the title shows `[PAUSED]`) and resumes when you close it.
 
 The window title shows `[>> 4x]` while fast forward is on. To skip the long
 opening, turn on the developer menu, choose **SCENE SELECT**, set scene 1-1

@@ -1,5 +1,8 @@
 #include "launcher_core.hpp"
 #include "embedded_font.hpp"
+#include "controls_panel.hpp"
+#include "painter.hpp"
+#include "theme.hpp"
 
 #include <algorithm>
 #include <array>
@@ -30,84 +33,11 @@ using wpj2_launcher::Variant;
 namespace fs = std::filesystem;
 namespace font = wpj2_launcher::font;
 
-constexpr float kPi = 3.14159265358979f;
+using namespace wpj2::ui;
 
-// Everything is laid out on a 960x600 design canvas that is scaled to fit the
-// window; only the outdoor backdrop is drawn at the window's own size.
-constexpr float kDesignW = 960.0f;
-constexpr float kDesignH = 600.0f;
-
-// ---------------------------------------------------------------------------
-// Palette, sampled from the game's own menus: parchment pinned to a wooden
-// board, black ink, a light-blue box around the chosen value and an olive
-// message box with a golden rim.
-// ---------------------------------------------------------------------------
-namespace pal {
-constexpr SDL_Color sky_top{92, 166, 226, 255};
-constexpr SDL_Color sky_low{208, 237, 248, 255};
-constexpr SDL_Color sea_top{74, 154, 210, 255};
-constexpr SDL_Color sea_low{38, 108, 176, 255};
-constexpr SDL_Color hill{124, 184, 104, 255};
-constexpr SDL_Color forest{50, 104, 58, 255};
-constexpr SDL_Color meadow{80, 142, 66, 255};
-constexpr SDL_Color cloud_shade{214, 232, 244, 255};
-constexpr SDL_Color sun{255, 244, 196, 255};
-constexpr SDL_Color wood{192, 124, 50, 255};
-constexpr SDL_Color wood_light{232, 172, 90, 255};
-constexpr SDL_Color wood_dark{128, 76, 28, 255};
-constexpr SDL_Color wood_edge{82, 44, 14, 255};
-constexpr SDL_Color carved{255, 240, 176, 255};
-constexpr SDL_Color paper{255, 253, 206, 255};
-constexpr SDL_Color paper_edge{214, 196, 132, 255};
-constexpr SDL_Color groove{246, 238, 190, 255};
-constexpr SDL_Color ink{24, 20, 16, 255};
-constexpr SDL_Color ink_soft{112, 94, 66, 255};
-constexpr SDL_Color ink_off{186, 180, 158, 255};
-constexpr SDL_Color choice{128, 188, 234, 255};
-constexpr SDL_Color pin{204, 116, 176, 255};
-constexpr SDL_Color pin_light{248, 214, 236, 255};
-constexpr SDL_Color pin_dark{104, 38, 86, 255};
-constexpr SDL_Color box{100, 80, 30, 255};
-constexpr SDL_Color box_mottle{70, 54, 18, 255};
-constexpr SDL_Color rim{246, 210, 114, 255};
-constexpr SDL_Color rim_dark{96, 66, 18, 255};
-constexpr SDL_Color white{255, 255, 255, 255};
-constexpr SDL_Color black{0, 0, 0, 255};
-constexpr SDL_Color good{40, 134, 58, 255};
-constexpr SDL_Color bad{196, 50, 38, 255};
-constexpr SDL_Color play{178, 40, 26, 255};
-constexpr SDL_Color skin{250, 184, 158, 255};
-constexpr SDL_Color skin_dark{112, 44, 30, 255};
-constexpr SDL_Color cuff{255, 252, 240, 255};
-constexpr SDL_Color bird{86, 164, 222, 255};
-constexpr SDL_Color bird_dark{48, 112, 178, 255};
-constexpr SDL_Color bird_line{24, 50, 90, 255};
-constexpr SDL_Color belly{252, 248, 232, 255};
-constexpr SDL_Color beak{246, 176, 46, 255};
-constexpr SDL_Color cheek{244, 140, 150, 150};
-constexpr SDL_Color bark{120, 78, 38, 255};
-constexpr SDL_Color bark_dark{78, 48, 20, 255};
-constexpr SDL_Color heartwood{228, 190, 128, 255};
-} // namespace pal
-
-SDL_Color alpha(SDL_Color color, int value) {
-    color.a = static_cast<Uint8>(std::clamp(value, 0, 255));
-    return color;
-}
-
-SDL_Color mix(SDL_Color a, SDL_Color b, float t) {
-    const auto lerp = [t](Uint8 x, Uint8 y) {
-        return static_cast<Uint8>(std::lround(x + (y - x) * t));
-    };
-    return {lerp(a.r, b.r), lerp(a.g, b.g), lerp(a.b, b.b), lerp(a.a, b.a)};
-}
-
-// Deterministic noise in [0, 1): decorations look the same on every frame.
-float noise(uint32_t n) {
-    n = (n << 13U) ^ n;
-    n = n * (n * n * 15731U + 789221U) + 1376312589U;
-    return static_cast<float>(n & 0x00FFFFFFU) / 16777216.0f;
-}
+// Everything is laid out on the kDesignW x kDesignH canvas (controls_panel.hpp)
+// scaled to fit the window; only the outdoor backdrop is drawn at the window's
+// own size. The palette and the board / paper decorations are in theme.hpp.
 
 bool contains(const SDL_FRect& r, SDL_FPoint p) {
     return p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h;
@@ -142,11 +72,9 @@ bool equal_ci(std::string_view a, std::string_view b) {
 }
 
 // ---------------------------------------------------------------------------
-// Painter: antialiased shapes through SDL_RenderGeometry, and text from the
-// embedded Roboto faces.
+// SdlPainter: the shared Painter (painter.hpp) drawn through
+// SDL_RenderGeometry, with text from the embedded Roboto faces.
 // ---------------------------------------------------------------------------
-enum class FontId { Body, Bold, Caption, Title };
-
 constexpr std::array<const font::Face*, 4> kFaces = {
     &font::body, &font::bold, &font::caption, &font::title,
 };
@@ -163,79 +91,29 @@ void for_each_glyph(std::string_view text, Fn&& fn) {
     }
 }
 
-class Painter {
+class SdlPainter final : public Painter {
 public:
-    explicit Painter(SDL_Renderer* renderer) : renderer_(renderer) {}
-    ~Painter() {
+    explicit SdlPainter(SDL_Renderer* renderer) : renderer_(renderer) {}
+    ~SdlPainter() override {
         for (auto& atlas : atlases_) {
             if (atlas.texture != nullptr) SDL_DestroyTexture(atlas.texture);
         }
     }
-    Painter(const Painter&) = delete;
-    Painter& operator=(const Painter&) = delete;
 
     bool load_fonts();
 
-    // Design coordinates are multiplied by scale and moved by (x, y).
-    void set_view(float scale, float x, float y) {
-        scale_ = scale;
-        x_ = x;
-        y_ = y;
-    }
-    float scale() const { return scale_; }
-    SDL_FPoint to_screen(float x, float y) const { return {x_ + x * scale_, y_ + y * scale_}; }
-    SDL_Rect screen_rect(const SDL_FRect& r) const {
-        const SDL_FPoint a = to_screen(r.x, r.y);
-        const SDL_FPoint b = to_screen(r.x + r.w, r.y + r.h);
-        return {static_cast<int>(std::floor(a.x)), static_cast<int>(std::floor(a.y)),
-                static_cast<int>(std::ceil(b.x - a.x)), static_cast<int>(std::ceil(b.y - a.y))};
-    }
-
-    void gradient(float x, float y, float w, float h, SDL_Color top, SDL_Color bottom) {
-        const SDL_FPoint a = to_screen(x, y);
-        const SDL_FPoint b = to_screen(x + w, y + h);
-        const SDL_Vertex vertices[4] = {
-            {{a.x, a.y}, top, {0, 0}},
-            {{b.x, a.y}, top, {0, 0}},
-            {{b.x, b.y}, bottom, {0, 0}},
-            {{a.x, b.y}, bottom, {0, 0}},
-        };
-        const int indices[6] = {0, 1, 2, 0, 2, 3};
-        SDL_RenderGeometry(renderer_, nullptr, vertices, 4, indices, 6);
-    }
-
-    void rect(float x, float y, float w, float h, SDL_Color c) { gradient(x, y, w, h, c, c); }
-
-    // Fills a polygon that is star-shaped around its vertex average (every
-    // convex shape is) and feathers its rim over one screen pixel.
-    void polygon(const SDL_FPoint* points, size_t count, SDL_Color c);
-    void polygon(const std::vector<SDL_FPoint>& points, SDL_Color c) {
-        polygon(points.data(), points.size(), c);
-    }
-    void polygon(std::initializer_list<SDL_FPoint> points, SDL_Color c) {
-        shape_.assign(points);
-        polygon(shape_.data(), shape_.size(), c);
-    }
-
-    void round_rect(float x, float y, float w, float h, float r, SDL_Color c);
-    void ellipse(float cx, float cy, float rx, float ry, SDL_Color c);
-    void circle(float cx, float cy, float r, SDL_Color c) { ellipse(cx, cy, r, r, c); }
-    void line(float x0, float y0, float x1, float y1, float width, SDL_Color c);
-    void star(float cx, float cy, float r, SDL_Color c);
-
-    // Fills from a polyline down to `bottom`, feathering only the top edge, so
-    // neighbouring strips never show seams.
-    void band(const std::vector<SDL_FPoint>& top, float bottom, SDL_Color c);
-
-    float line_height(FontId id) const {
+    float line_height(FontId id) const override {
         const font::Face& face = *kFaces[static_cast<size_t>(id)];
         return static_cast<float>(face.ascent + face.descent);
     }
-    float text_width(FontId id, std::string_view text) const;
-    void text(FontId id, float x, float y, std::string_view text, SDL_Color color);
-    std::vector<std::string> wrap(FontId id, std::string_view text, float width) const;
-    // Shortens text in the middle ("/home/.../roms") until it fits.
-    std::string fit(FontId id, const std::string& text, float width) const;
+    float text_width(FontId id, std::string_view text) const override;
+    void text(FontId id, float x, float y, std::string_view text, SDL_Color color) override;
+
+protected:
+    void triangles(const SDL_Vertex* vertices, int vertex_count, const int* indices,
+                   int index_count) override {
+        SDL_RenderGeometry(renderer_, nullptr, vertices, vertex_count, indices, index_count);
+    }
 
 private:
     struct Atlas {
@@ -244,18 +122,10 @@ private:
     };
 
     SDL_Renderer* renderer_;
-    float scale_ = 1.0f;
-    float x_ = 0.0f;
-    float y_ = 0.0f;
     std::array<Atlas, 4> atlases_{};
-    std::vector<SDL_FPoint> shape_;
-    std::vector<SDL_FPoint> screen_;
-    std::vector<SDL_FPoint> normals_;
-    std::vector<SDL_Vertex> vertices_;
-    std::vector<int> indices_;
 };
 
-bool Painter::load_fonts() {
+bool SdlPainter::load_fonts() {
     constexpr int kWidth = 512;
     constexpr int kPad = 2;
     for (size_t f = 0; f < kFaces.size(); ++f) {
@@ -305,156 +175,14 @@ bool Painter::load_fonts() {
     return true;
 }
 
-void Painter::polygon(const SDL_FPoint* points, size_t count, SDL_Color c) {
-    if (count < 3 || c.a == 0) return;
-    screen_.resize(count);
-    normals_.resize(count);
-    float cx = 0.0f;
-    float cy = 0.0f;
-    for (size_t i = 0; i < count; ++i) {
-        screen_[i] = to_screen(points[i].x, points[i].y);
-        cx += screen_[i].x;
-        cy += screen_[i].y;
-    }
-    cx /= static_cast<float>(count);
-    cy /= static_cast<float>(count);
-
-    float area = 0.0f;
-    for (size_t i = 0; i < count; ++i) {
-        const SDL_FPoint& a = screen_[i];
-        const SDL_FPoint& b = screen_[(i + 1) % count];
-        area += a.x * b.y - b.x * a.y;
-    }
-    const float outward = area >= 0.0f ? 1.0f : -1.0f;
-    for (size_t i = 0; i < count; ++i) {
-        const SDL_FPoint& a = screen_[i];
-        const SDL_FPoint& b = screen_[(i + 1) % count];
-        float dx = b.x - a.x;
-        float dy = b.y - a.y;
-        const float length = std::sqrt(dx * dx + dy * dy);
-        if (length > 1e-6f) {
-            dx /= length;
-            dy /= length;
-        }
-        normals_[i] = {dy * outward, -dx * outward};
-    }
-
-    vertices_.clear();
-    indices_.clear();
-    const SDL_Color clear = alpha(c, 0);
-    vertices_.push_back({{cx, cy}, c, {0, 0}});
-    for (size_t i = 0; i < count; ++i) {
-        const SDL_FPoint& n0 = normals_[(i + count - 1) % count];
-        const SDL_FPoint& n1 = normals_[i];
-        float mx = (n0.x + n1.x) * 0.5f;
-        float my = (n0.y + n1.y) * 0.5f;
-        const float d2 = mx * mx + my * my;
-        if (d2 > 1e-6f) {
-            const float inv = std::min(1.0f / d2, 16.0f);
-            mx *= inv;
-            my *= inv;
-        }
-        mx *= 0.5f;
-        my *= 0.5f;
-        const SDL_FPoint& p = screen_[i];
-        vertices_.push_back({{p.x - mx, p.y - my}, c, {0, 0}});
-        vertices_.push_back({{p.x + mx, p.y + my}, clear, {0, 0}});
-    }
-    for (size_t i = 0; i < count; ++i) {
-        const int inner = 1 + static_cast<int>(i) * 2;
-        const int outer = inner + 1;
-        const int next_inner = 1 + static_cast<int>((i + 1) % count) * 2;
-        const int next_outer = next_inner + 1;
-        indices_.insert(indices_.end(), {0, inner, next_inner});
-        indices_.insert(indices_.end(), {inner, outer, next_outer, inner, next_outer, next_inner});
-    }
-    SDL_RenderGeometry(renderer_, nullptr, vertices_.data(), static_cast<int>(vertices_.size()),
-                       indices_.data(), static_cast<int>(indices_.size()));
-}
-
-void Painter::round_rect(float x, float y, float w, float h, float r, SDL_Color c) {
-    r = std::min(r, std::min(w, h) * 0.5f);
-    if (r < 0.5f) {
-        rect(x, y, w, h, c);
-        return;
-    }
-    const int segments = std::clamp(static_cast<int>(r * scale_ * 0.6f), 3, 10);
-    const std::array<SDL_FPoint, 4> centers = {{
-        {x + w - r, y + r}, {x + w - r, y + h - r}, {x + r, y + h - r}, {x + r, y + r},
-    }};
-    shape_.clear();
-    for (int corner = 0; corner < 4; ++corner) {
-        const float start = -kPi * 0.5f + static_cast<float>(corner) * kPi * 0.5f;
-        for (int i = 0; i <= segments; ++i) {
-            const float a = start + kPi * 0.5f * static_cast<float>(i) / static_cast<float>(segments);
-            shape_.push_back({centers[corner].x + std::cos(a) * r,
-                              centers[corner].y + std::sin(a) * r});
-        }
-    }
-    polygon(shape_.data(), shape_.size(), c);
-}
-
-void Painter::ellipse(float cx, float cy, float rx, float ry, SDL_Color c) {
-    const float radius = std::max(rx, ry) * scale_;
-    const int segments = std::clamp(static_cast<int>(radius * 1.3f), 12, 72);
-    shape_.clear();
-    for (int i = 0; i < segments; ++i) {
-        const float a = 2.0f * kPi * static_cast<float>(i) / static_cast<float>(segments);
-        shape_.push_back({cx + std::cos(a) * rx, cy + std::sin(a) * ry});
-    }
-    polygon(shape_.data(), shape_.size(), c);
-}
-
-void Painter::line(float x0, float y0, float x1, float y1, float width, SDL_Color c) {
-    const float dx = x1 - x0;
-    const float dy = y1 - y0;
-    const float length = std::sqrt(dx * dx + dy * dy);
-    if (length < 1e-4f) return;
-    const float nx = -dy / length * width * 0.5f;
-    const float ny = dx / length * width * 0.5f;
-    polygon({{x0 + nx, y0 + ny}, {x1 + nx, y1 + ny}, {x1 - nx, y1 - ny}, {x0 - nx, y0 - ny}}, c);
-}
-
-void Painter::star(float cx, float cy, float r, SDL_Color c) {
-    shape_.clear();
-    for (int i = 0; i < 10; ++i) {
-        const float a = -kPi * 0.5f + static_cast<float>(i) * kPi / 5.0f;
-        const float radius = (i % 2 == 0) ? r : r * 0.42f;
-        shape_.push_back({cx + std::cos(a) * radius, cy + std::sin(a) * radius});
-    }
-    polygon(shape_.data(), shape_.size(), c);
-}
-
-void Painter::band(const std::vector<SDL_FPoint>& top, float bottom, SDL_Color c) {
-    if (top.size() < 2) return;
-    vertices_.clear();
-    indices_.clear();
-    const SDL_Color clear = alpha(c, 0);
-    for (const SDL_FPoint& point : top) {
-        const SDL_FPoint a = to_screen(point.x, point.y);
-        const SDL_FPoint b = to_screen(point.x, bottom);
-        vertices_.push_back({{a.x, a.y - 1.0f}, clear, {0, 0}});
-        vertices_.push_back({{a.x, a.y}, c, {0, 0}});
-        vertices_.push_back({{b.x, b.y}, c, {0, 0}});
-    }
-    for (size_t i = 0; i + 1 < top.size(); ++i) {
-        const int k = static_cast<int>(i) * 3;
-        const int m = k + 3;
-        indices_.insert(indices_.end(), {k, m, m + 1, k, m + 1, k + 1});
-        indices_.insert(indices_.end(), {k + 1, m + 1, m + 2, k + 1, m + 2, k + 2});
-    }
-    SDL_RenderGeometry(renderer_, nullptr, vertices_.data(), static_cast<int>(vertices_.size()),
-                       indices_.data(), static_cast<int>(indices_.size()));
-}
-
-float Painter::text_width(FontId id, std::string_view text) const {
+float SdlPainter::text_width(FontId id, std::string_view text) const {
     const font::Face& face = *kFaces[static_cast<size_t>(id)];
     int advance = 0;
     for_each_glyph(text, [&](int index) { advance += face.glyphs[index].advance64; });
     return static_cast<float>(advance) / 64.0f;
 }
 
-void Painter::text(FontId id, float x, float y, std::string_view text, SDL_Color color) {
+void SdlPainter::text(FontId id, float x, float y, std::string_view text, SDL_Color color) {
     const Atlas& atlas = atlases_[static_cast<size_t>(id)];
     const font::Face& face = *kFaces[static_cast<size_t>(id)];
     if (atlas.texture == nullptr || color.a == 0) return;
@@ -468,147 +196,22 @@ void Painter::text(FontId id, float x, float y, std::string_view text, SDL_Color
             const SDL_FPoint at = to_screen(pen + glyph.x, baseline + glyph.y);
             // Snap to whole pixels so text stays crisp at 1:1.
             const SDL_FRect dst{std::round(at.x), std::round(at.y),
-                                glyph.width * scale_, glyph.height * scale_};
+                                glyph.width * scale(), glyph.height * scale()};
             SDL_RenderCopyF(renderer_, atlas.texture, &atlas.source[index], &dst);
         }
         pen += static_cast<float>(glyph.advance64) / 64.0f;
     });
 }
 
-std::vector<std::string> Painter::wrap(FontId id, std::string_view text, float width) const {
-    std::vector<std::string> lines;
-    std::string line;
-    size_t pos = 0;
-    while (pos <= text.size()) {
-        size_t end = text.find_first_of(" \n", pos);
-        if (end == std::string_view::npos) end = text.size();
-        const std::string word(text.substr(pos, end - pos));
-        const std::string candidate = line.empty() ? word : line + " " + word;
-        if (!line.empty() && text_width(id, candidate) > width) {
-            lines.push_back(line);
-            line = word;
-        } else {
-            line = candidate;
-        }
-        if (end < text.size() && text[end] == '\n') {
-            lines.push_back(line);
-            line.clear();
-        }
-        pos = end + 1;
-    }
-    if (!line.empty()) lines.push_back(line);
-    return lines;
-}
-
-std::string Painter::fit(FontId id, const std::string& text, float width) const {
-    if (text_width(id, text) <= width) return text;
-    std::string head = text.substr(0, text.size() / 2);
-    std::string tail = text.substr(text.size() / 2);
-    while (!head.empty() || !tail.empty()) {
-        if (!head.empty() && head.size() >= tail.size()) {
-            head.pop_back();
-        } else if (!tail.empty()) {
-            tail.erase(0, 1);
-        }
-        const std::string candidate = head + "..." + tail;
-        if (text_width(id, candidate) <= width) return candidate;
-    }
-    return "...";
-}
-
 // ---------------------------------------------------------------------------
 // Decorations
 // ---------------------------------------------------------------------------
 
-// Wooden planks with grain, like the boards behind the game's menus.
-void draw_board(Painter& p, const SDL_FRect& b, uint32_t seed) {
-    p.round_rect(b.x + 4, b.y + 6, b.w, b.h, 8, alpha(pal::black, 70));
-    p.round_rect(b.x, b.y, b.w, b.h, 8, pal::wood_edge);
-    const float x = b.x + 3;
-    const float y = b.y + 3;
-    const float w = b.w - 6;
-    const float h = b.h - 6;
-    const int planks = std::max(1, static_cast<int>(std::lround(h / 30.0f)));
-    const float plank_h = h / static_cast<float>(planks);
-    for (int i = 0; i < planks; ++i) {
-        const uint32_t k = seed * 977U + static_cast<uint32_t>(i) * 31U;
-        const float py = y + static_cast<float>(i) * plank_h;
-        const SDL_Color base = mix(pal::wood, pal::wood_light, noise(k) * 0.35f);
-        p.gradient(x, py, w, plank_h, mix(base, pal::wood_light, 0.2f), mix(base, pal::wood_dark, 0.2f));
-        for (int g = 0; g < 7; ++g) {
-            const uint32_t q = k + static_cast<uint32_t>(g) * 7U + 1U;
-            const float gx = x + noise(q) * w * 0.85f;
-            const float gw = std::min(x + w - gx, 24.0f + noise(q + 1) * w * 0.4f);
-            const float gy = py + 3.0f + noise(q + 2) * (plank_h - 7.0f);
-            const bool light = noise(q + 3) > 0.5f;
-            p.rect(gx, gy, gw, 1.5f, light ? alpha(pal::wood_light, 170) : alpha(pal::wood_dark, 130));
-        }
-        if (noise(k + 99) > 0.6f) {
-            const float kx = x + 20.0f + noise(k + 98) * (w - 40.0f);
-            const float ky = py + plank_h * 0.5f;
-            p.ellipse(kx, ky, 7.0f, 3.2f, alpha(pal::wood_dark, 170));
-            p.ellipse(kx, ky, 3.5f, 1.4f, alpha(pal::wood_edge, 200));
-        }
-        if (i > 0) p.rect(x, py - 1.0f, w, 2.0f, alpha(pal::wood_edge, 210));
-    }
-}
-
-void draw_pin(Painter& p, float x, float y) {
-    p.circle(x + 1.0f, y + 1.5f, 5.0f, alpha(pal::black, 70));
-    p.circle(x, y, 5.0f, pal::pin_dark);
-    p.circle(x, y, 4.0f, pal::pin);
-    p.circle(x - 1.4f, y - 1.4f, 1.6f, pal::pin_light);
-}
-
-// A slightly ragged sheet, as if torn from a notebook.
-void paper_outline(std::vector<SDL_FPoint>& points, const SDL_FRect& r, uint32_t seed, float grow) {
-    points.clear();
-    const float x0 = r.x - grow;
-    const float y0 = r.y - grow;
-    const float x1 = r.x + r.w + grow;
-    const float y1 = r.y + r.h + grow;
-    const auto edge = [&](float ax, float ay, float bx, float by, float nx, float ny, uint32_t s) {
-        const float length = std::hypot(bx - ax, by - ay);
-        const int steps = std::max(2, static_cast<int>(length / 12.0f));
-        for (int i = 0; i < steps; ++i) {
-            const float t = static_cast<float>(i) / static_cast<float>(steps);
-            const float jitter = (noise(s + static_cast<uint32_t>(i)) - 0.5f) * 2.4f;
-            points.push_back({ax + (bx - ax) * t + nx * jitter, ay + (by - ay) * t + ny * jitter});
-        }
-    };
-    edge(x0, y0, x1, y0, 0.0f, -1.0f, seed);
-    edge(x1, y0, x1, y1, 1.0f, 0.0f, seed + 101U);
-    edge(x1, y1, x0, y1, 0.0f, 1.0f, seed + 211U);
-    edge(x0, y1, x0, y0, -1.0f, 0.0f, seed + 307U);
-}
-
-void draw_paper(Painter& p, const SDL_FRect& r, uint32_t seed) {
-    std::vector<SDL_FPoint> points;
-    paper_outline(points, {r.x + 2, r.y + 3, r.w, r.h}, seed, 0.0f);
-    p.polygon(points, alpha(pal::black, 60));
-    paper_outline(points, r, seed, 1.5f);
-    p.polygon(points, pal::paper_edge);
-    paper_outline(points, r, seed, 0.0f);
-    p.polygon(points, pal::paper);
-    draw_pin(p, r.x + 9, r.y + 9);
-    draw_pin(p, r.x + r.w - 9, r.y + 9);
-    draw_pin(p, r.x + 9, r.y + r.h - 9);
-    draw_pin(p, r.x + r.w - 9, r.y + r.h - 9);
-}
-
-void draw_heading(Painter& p, float x, float y, std::string_view text) {
-    p.star(x + 14, y + 11, 8.5f, pal::ink);
-    p.text(FontId::Bold, x + 28, y, text, pal::ink);
-}
+// Board, pins, paper, headings and the close cross are in theme.cpp.
 
 void draw_check(Painter& p, float cx, float cy, SDL_Color c) {
     p.line(cx - 5.0f, cy, cx - 1.5f, cy + 4.0f, 2.6f, c);
     p.line(cx - 1.5f, cy + 4.0f, cx + 5.5f, cy - 4.5f, 2.6f, c);
-}
-
-void draw_cross(Painter& p, float cx, float cy, SDL_Color c) {
-    p.line(cx - 4.5f, cy - 4.5f, cx + 4.5f, cy + 4.5f, 2.6f, c);
-    p.line(cx - 4.5f, cy + 4.5f, cx + 4.5f, cy - 4.5f, 2.6f, c);
 }
 
 // A small triangle pointing left (dir = -1) or right (dir = 1).
@@ -772,9 +375,10 @@ constexpr SDL_FRect kMainPaper{40, 127, 608, 330};
 constexpr SDL_FRect kSignBoard{684, 112, 252, 212};
 constexpr SDL_FRect kSignPaper{698, 126, 224, 184};
 constexpr SDL_FRect kMessageBox{24, 484, 912, 102};
-constexpr SDL_FRect kHelpBoard{70, 34, 820, 532};
-constexpr SDL_FRect kHelpPaper{86, 49, 788, 502};
-constexpr SDL_FRect kHelpClose{836, 60, 28, 28};
+// The Controls page is the shared panel (controls_panel.hpp) with a close
+// button in its top right corner.
+constexpr SDL_FRect kHelpPaper = kControlsPaper;
+constexpr SDL_FRect kHelpClose{836, kControlsPaper.y + 11, 28, 28};
 constexpr float kLeftX = 48;       // column origins; labels start 28 further
 constexpr float kRightX = 372;
 constexpr float kLeftWidth = 316;
@@ -858,7 +462,7 @@ private:
 
     SDL_Window* window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
-    std::unique_ptr<Painter> painter_;
+    std::unique_ptr<SdlPainter> painter_;
     SDL_Cursor* arrow_cursor_ = nullptr;
     SDL_Cursor* hand_cursor_ = nullptr;
     bool showing_hand_cursor_ = false;
@@ -1186,7 +790,8 @@ std::string Launcher::description(Item item) const {
                    " version. Your settings are saved too.";
         }
         case Item::Controls:
-            return "Show the keyboard, mouse and gamepad controls.";
+            return "Show the keyboard, mouse and gamepad controls. In game, Esc or F1 shows them "
+                   "too and pauses the game.";
         case Item::Save:
             return "Save these settings without starting the game.";
         case Item::Quit:
@@ -2049,66 +1654,14 @@ void Launcher::draw_help() {
     p.set_view(1.0f, 0.0f, 0.0f);
     p.rect(0, 0, static_cast<float>(screen_w_), static_cast<float>(screen_h_), alpha(pal::black, 140));
     p.set_view(view_scale_, view_x_, view_y_);
-    draw_board(p, kHelpBoard, 61);
-    draw_paper(p, kHelpPaper, 67);
+    draw_controls_panel(p, "Skip the long intro: turn on the developer menu, choose SCENE SELECT, "
+                           "set 1-1 (A / B change the scene, C buttons the room) and press L.");
 
-    draw_heading(p, kHelpPaper.x + 18, kHelpPaper.y + 18, "Controls");
     const bool close_hover = contains(kHelpClose, mouse_);
     const float ccx = kHelpClose.x + kHelpClose.w * 0.5f;
     const float ccy = kHelpClose.y + kHelpClose.h * 0.5f;
     p.circle(ccx, ccy, 13, close_hover ? pal::choice : alpha(pal::paper_edge, 160));
     draw_cross(p, ccx, ccy, pal::ink);
-
-    struct Binding { const char* input; const char* action; };
-    struct Column { const char* title; std::vector<Binding> rows; };
-    const Column columns[] = {
-        {"Keyboard", {{"Enter / Space", "A"}, {"Shift / Z", "B"}, {"X", "Z"},
-                      {"C / Backspace", "Start"}, {"Arrows / WASD", "D-pad"},
-                      {"Q / E", "L / R"}, {"I J K L", "C buttons"}}},
-        {"Mouse", {{"Move", "Bird / hand"}, {"Left click", "A"}, {"Right click", "B"},
-                   {"Middle click", "Z"}, {"Wheel", "C-left / C-right"},
-                   {"Side buttons", "L / R"}}},
-        {"Gamepad", {{"A", "A"}, {"B / Y", "B"}, {"X", "Z"}, {"Start / Back", "Start"},
-                     {"LB / RB", "L / R"}, {"D-pad", "D-pad"}, {"Left stick", "Analog stick"}}},
-    };
-    float x = kHelpPaper.x + 26;
-    for (const Column& column : columns) {
-        float y = kHelpPaper.y + 58;
-        p.text(FontId::Bold, x, y, column.title, pal::ink);
-        p.rect(x, y + 25, 226, 2, alpha(pal::ink_soft, 150));
-        y += 34;
-        for (const Binding& row : column.rows) {
-            p.text(FontId::Bold, x, y, row.input, pal::ink);
-            p.text(FontId::Body, x + 128, y, row.action, pal::ink_soft);
-            y += 26;
-        }
-        x += 250;
-    }
-
-    float y = kHelpPaper.y + 318;
-    p.text(FontId::Bold, kHelpPaper.x + 26, y, "While playing", pal::ink);
-    p.rect(kHelpPaper.x + 26, y + 25, 726, 2, alpha(pal::ink_soft, 150));
-    y += 34;
-    const Binding hotkeys[] = {
-        {"Tab (hold)", "Fast forward"}, {"F8", "Developer menu"},
-        {"F6", "Fast forward on / off"}, {"F9", "Integer / stretch scaling"},
-        {"F7", "Fast forward speed"}, {"F10", "Widescreen on / off"},
-        {"F4", "Pixel / smooth text"}, {"F11", "Fullscreen"},
-    };
-    for (size_t i = 0; i < std::size(hotkeys); ++i) {
-        const float hx = kHelpPaper.x + 26 + static_cast<float>(i % 2) * 376;
-        const float hy = y + static_cast<float>(i / 2) * 26;
-        p.text(FontId::Bold, hx, hy, hotkeys[i].input, pal::ink);
-        p.text(FontId::Body, hx + 128, hy, hotkeys[i].action, pal::ink_soft);
-    }
-    y += 4 * 26 + 6;
-    for (const auto& line : p.wrap(FontId::Caption,
-                                   "Skip the long intro: turn on the developer menu, choose SCENE SELECT, "
-                                   "set 1-1 (A / B change the scene, C buttons the room) and press L.",
-                                   726)) {
-        p.text(FontId::Caption, kHelpPaper.x + 26, y, line, pal::ink_soft);
-        y += 18;
-    }
 }
 
 void Launcher::draw(float dt) {
@@ -2178,7 +1731,7 @@ bool Launcher::open_window() {
         vsync_ = (info.flags & SDL_RENDERER_PRESENTVSYNC) != 0;
     }
     SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
-    painter_ = std::make_unique<Painter>(renderer_);
+    painter_ = std::make_unique<SdlPainter>(renderer_);
     if (!painter_->load_fonts()) {
         close_window();
         return false;

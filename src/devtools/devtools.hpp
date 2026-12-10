@@ -68,6 +68,9 @@ bool enabled();
 
 // Game thread: once per controller poll.
 void on_frame();
+// VI thread, only while the game is paused (controls panel): runs the script
+// in its place, so `wait` counts VIs and `key Escape` can close the panel.
+void on_paused_vi();
 // Game thread: lets scripted input replace or extend controller 1's state.
 void apply_input(int controller, uint16_t* buttons, float* x, float* y);
 // Game thread: the keyboard state with keys pressed by `key` added.

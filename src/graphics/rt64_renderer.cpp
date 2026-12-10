@@ -13,6 +13,7 @@
 #include "game_memory.hpp"
 #include "widescreen.hpp"
 #include "dl_pass.hpp"
+#include "controls_overlay.hpp"
 #include "hd_text.hpp"
 
 #include "ultramodern/renderer_context.hpp"
@@ -233,6 +234,9 @@ RT64RendererContext::RT64RendererContext(uint8_t* rdram,
         }
     }
 
+    // The controls panel draws from RT64's present hook.
+    controls_overlay::install();
+
     // Setup (creates the graphics device, swapchain, etc.)
     uint32_t thread_id = 0;  // Current thread ID — RT64 uses this for profiling
     pimpl_->setup_result = pimpl_->app->setup(thread_id);
@@ -247,6 +251,7 @@ RT64RendererContext::RT64RendererContext(uint8_t* rdram,
         pimpl_->initialized = true;
         pimpl_->integer_scaling = g_launcher_integer_scaling;
         apply_display_config();
+        controls_overlay::attach(pimpl_->app.get());
         fprintf(stderr, "[WPJ2/RT64] Application setup successful\n");
     } else {
         fprintf(stderr, "[WPJ2/RT64] Application setup FAILED (result=%d, api=%d)\n",
@@ -384,7 +389,12 @@ void RT64RendererContext::send_dl(const OSTask* task) {
     }
     const uint32_t start =
         dl_pass::prepare(pimpl_->rdram, dl_start, dl_end, widescreen::margin(), hd_text::enabled());
+    // While the controls panel is open RT64 holds the last frame (its debugger
+    // pause) and drops what the game still sends before it stops.
+    const bool paused = controls_overlay::visible();
+    pimpl_->app->state->debuggerInspector.paused = paused;
     pimpl_->app->processDisplayLists(pimpl_->rdram, start, start == dl_start ? dl_end : 0, true);
+    if (!paused) controls_overlay::note_frame();
 }
 
 void RT64RendererContext::update_screen() {
@@ -398,6 +408,9 @@ void RT64RendererContext::update_screen() {
         fprintf(stderr, "[WPJ2/RT64] update_screen #%lu\n", (unsigned long)n);
     }
 
+    // Paused, RT64 presents the last frame again on every screen update, so the
+    // controls panel drawn by its present hook stays up to date.
+    pimpl_->app->state->debuggerInspector.paused = controls_overlay::visible();
     pimpl_->app->updateScreen();
 }
 

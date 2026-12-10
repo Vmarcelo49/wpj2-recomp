@@ -60,6 +60,7 @@
 #include "mouse_input.hpp"
 #include "rsp_dispatch.hpp"
 #include "devtools.hpp"
+#include "controls_overlay.hpp"
 #include "game_hooks.hpp"
 #include "speed_control.hpp"
 #include "widescreen.hpp"
@@ -93,6 +94,9 @@ static void update_window_title() {
     }
     if (wpj2::game::debug_menu_enabled()) {
         title += "  [DEV MENU: R]";
+    }
+    if (wpj2::controls_overlay::visible()) {
+        title += "  [PAUSED]";
     }
     if (title != current) {
         SDL_SetWindowTitle(g_sdl_window, title.c_str());
@@ -170,7 +174,17 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
     // Poll SDL events: quit, key presses for scaling toggle, etc.
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
-        if (wpj2::devtools::handle_event(event) || wpj2::mouse::handle_event(event)) {
+        if (wpj2::devtools::handle_event(event)) {
+            continue;
+        }
+        // While the controls panel is open, clicks and wheel turns do not
+        // reach the game (they would act on it when it resumes). Releases
+        // still pass, so no button stays held.
+        if (wpj2::controls_overlay::visible() &&
+            (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_MOUSEWHEEL)) {
+            continue;
+        }
+        if (wpj2::mouse::handle_event(event)) {
             continue;
         }
         if (event.type == SDL_QUIT) {
@@ -189,6 +203,13 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
                 case SDL_SCANCODE_TAB:
                     // Hold Tab to fast forward.
                     wpj2::speed::set_held(true);
+                    break;
+                case SDL_SCANCODE_ESCAPE:
+                case SDL_SCANCODE_F1:
+                    // Controls panel; the game is paused while it is open.
+                    // Neither key had a use in game before (the N64 has no
+                    // Esc, and RT64's F1 inspector is developer mode only).
+                    if (!event.key.repeat) wpj2::controls_overlay::toggle();
                     break;
                 case SDL_SCANCODE_F4:
                     // Dialog text: smooth vector font or the original pixels.
@@ -242,7 +263,13 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
 // ============================================================================
 // Event / thread / error callbacks
 // ============================================================================
-void wpj2_vi_callback(void) {}
+void wpj2_vi_callback(void) {
+    // Developer scripts advance on game frames; while the game is paused they
+    // advance on VIs instead, so a script can close the controls panel.
+    if (ultramodern::is_game_paused()) {
+        wpj2::devtools::on_paused_vi();
+    }
+}
 void wpj2_gfx_init_callback(void) {}
 
 std::string wpj2_get_game_thread_name(const OSThread* t) {

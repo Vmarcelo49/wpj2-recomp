@@ -219,7 +219,9 @@ The script is idempotent and stops if an expected statement is missing.
 
 CMake also applies the patches in `patches/` to the submodules when they are
 missing, among them `patches/RT64/right-edge-alignment.patch` (lets a scissor
-anchored to the right edge reach the last column, for widescreen).
+anchored to the right edge reach the last column, for widescreen) and
+`patches/N64ModernRuntime/game-pause.patch` (pauses the game while the controls
+panel is open; applied after `speed-multiplier.patch`).
 
 ## Release packaging
 
@@ -273,6 +275,14 @@ Release artwork and generated assets:
   with `python3 scripts/generate_icons.py`.
 - `resources/fonts/Roboto.ttf` (SIL OFL 1.1) — embedded in the launcher via
   `scripts/generate_launcher_font.py`; no runtime font library is needed.
+- `resources/fonts/Roboto-Regular-ASCII.ttf` and `Roboto-Bold-ASCII.ttf` (SIL
+  OFL 1.1, `Roboto-OFL.txt`) — static instances of `Roboto.ttf`, printable ASCII
+  only, for the in-game controls panel; Dear ImGui's rasterizer reads no variable
+  fonts. CMake embeds them in the game executable. Regenerate with
+  `python3 scripts/generate_overlay_fonts.py` (needs fontTools).
+- `src/ui/` — the painter, palette and board / paper decorations shared by the
+  launcher and the in-game controls panel, and `draw_controls_panel`, so both
+  show the same bindings from one list.
 - `resources/fonts/wpj2-text.otf` (SIL OFL 1.1, `NotoSansCJK-OFL.txt`) — the
   dialog font: Noto Sans CJK JP Medium cut down to ASCII, JIS X 0208 and
   half-width katakana. CMake embeds it in the game executable
@@ -329,7 +339,8 @@ tests the mappings and hotkeys end to end: `key NAME [N]` presses a key (SDL
 key names, `_` for spaces: `Return`, `Left_Shift`, `F4`), `pointer X Y` moves
 the system pointer to a window pixel, `button left|right|middle|x1|x2 [N]`
 clicks there, and `inputlog on` logs controller 1's final state whenever it
-changes.
+changes. While the game is paused by the controls panel, the script advances on
+VIs instead of game frames, so `key Escape` can close the panel again.
 
 Helpers in `scripts/dev/`:
 

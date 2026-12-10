@@ -112,6 +112,39 @@ Pak files are used for other ports.
 Because the reported Pak is synthetic, rumble commands from the game never
 vibrate a physical controller. WPJ2 does not use rumble for gameplay.
 
+## Controls panel
+
+**Esc** or **F1** opens a panel with every binding: the launcher's Controls page
+(keyboard, mouse, gamepad and the hotkeys below), drawn over the game. The same
+key closes it, and either key works for either action.
+
+Neither key had a function in game. The N64 controller has no Esc, the keyboard
+mapping above does not use it, and the port never bound it (fullscreen is F11,
+quitting is closing the window). F1 is RT64's inspector shortcut only in RT64
+developer mode, which this port never enables, so RT64 does not see it either.
+Esc was kept rather than moved because it is where players look for a pause or
+help screen; it does not quit the game or leave fullscreen.
+
+The game is paused while the panel is open:
+
+- `patches/N64ModernRuntime/game-pause.patch` adds `ultramodern::set_game_paused`.
+  While paused, the VI thread keeps updating the screen but stops sending VI and
+  AI interrupts to the game, so the game, which paces itself on retraces, stops
+  between frames and stops making sound.
+- RT64's debugger pause (`State::debuggerInspector.paused`) is set on the
+  graphics thread at the same time, so every screen update presents the last
+  frame again; anything the game still sends before it stops is dropped.
+- The panel is drawn from RT64's present hook with Dear ImGui (built into RT64,
+  Vulkan and D3D12 backends) by `src/graphics/controls_overlay.cpp`. It uses the
+  launcher's own drawing code (`src/ui/`: the painter, the wooden board and pinned
+  paper, and `draw_controls_panel`), laid out on the launcher's 960x600 canvas
+  and scaled to the window. Text is rasterized at the window's size from static
+  Roboto Regular and Bold faces (`resources/fonts/Roboto-*-ASCII.ttf`, made by
+  `scripts/generate_overlay_fonts.py`), so it stays sharp at any resolution.
+- Mouse clicks and wheel turns are dropped while the panel is open, so they do
+  not act on the game when it resumes. The panel cannot open before the game has
+  drawn its first frame.
+
 ## Scaling hotkey
 
 Press **F9** to toggle integer scaling and stretch-to-screen. The older `S`

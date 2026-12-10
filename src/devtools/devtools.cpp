@@ -80,6 +80,11 @@ std::filesystem::path g_cmd_file;
 std::mutex g_log_mutex;
 std::ofstream g_log_file;
 
+// Script and scripted-input state. The game thread uses it once per frame;
+// while the game is paused (controls panel) the VI thread runs the script
+// instead, so both lock this.
+std::mutex g_script_mutex;
+
 // Game-thread state.
 uint64_t g_frame = 0;
 std::deque<std::string> g_queue;
@@ -597,9 +602,25 @@ void log(const std::string& line) {
     }
 }
 
+// Reads the command file and runs queued commands until a wait. The caller
+// holds g_script_mutex.
+void run_script() {
+    poll_command_file();
+    if (g_wait_frames > 0) {
+        --g_wait_frames;
+        return;
+    }
+    while (!g_queue.empty()) {
+        const std::string line = g_queue.front();
+        g_queue.pop_front();
+        if (!execute(line)) break;
+    }
+}
+
 void on_frame() {
     game::on_game_frame();
     if (!g_enabled) return;
+    std::lock_guard<std::mutex> lock(g_script_mutex);
     ++g_frame;
 
     if (g_dump_requested.exchange(false)) {
@@ -614,20 +635,18 @@ void on_frame() {
         }
     }
 
-    poll_command_file();
-    if (g_wait_frames > 0) {
-        --g_wait_frames;
-        return;
-    }
-    while (!g_queue.empty()) {
-        const std::string line = g_queue.front();
-        g_queue.pop_front();
-        if (!execute(line)) break;
-    }
+    run_script();
+}
+
+void on_paused_vi() {
+    if (!g_enabled) return;
+    std::lock_guard<std::mutex> lock(g_script_mutex);
+    run_script();
 }
 
 void apply_input(int controller, uint16_t* buttons, float* x, float* y) {
     if (!g_enabled || controller != 0) return;
+    std::lock_guard<std::mutex> lock(g_script_mutex);
 
     uint16_t scripted = g_held;
     for (auto it = g_pressed.begin(); it != g_pressed.end();) {
@@ -657,7 +676,9 @@ void apply_input(int controller, uint16_t* buttons, float* x, float* y) {
 }
 
 const uint8_t* keyboard_state(const uint8_t* state, int count) {
-    if (!g_enabled || g_keys.empty()) return state;
+    if (!g_enabled) return state;
+    std::lock_guard<std::mutex> lock(g_script_mutex);
+    if (g_keys.empty()) return state;
     g_key_state.assign(state, state + count);
     for (auto it = g_keys.begin(); it != g_keys.end();) {
         if (it->code < count) g_key_state[it->code] = 1;
