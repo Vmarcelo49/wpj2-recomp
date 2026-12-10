@@ -96,6 +96,8 @@ when the window regains focus.
 | Volume | 0–100 in steps of 5 | `audio_volume` / `WPJ2_AUDIO_VOLUME` |
 | Mouse | Off, On | `mouse_control` / `WPJ2_MOUSE` |
 | Fast forward | 2x 3x 4x 6x 8x | `fast_forward_speed` / `WPJ2_FF_SPEED` |
+| Widescreen | Off, On | `widescreen` / `WPJ2_WIDESCREEN` |
+| Text | Pixel, Smooth | `hd_text` / `WPJ2_HD_TEXT` |
 | Dev menu | Off, On | `debug_menu` / `WPJ2_DEBUG_MENU` |
 
 Under the language row the launcher reports whether the selected version can
@@ -151,6 +153,8 @@ fullscreen=0
 integer_scaling=1
 audio_volume=100
 graphics_api=Auto
+widescreen=1
+hd_text=1
 mouse_control=1
 fast_forward_speed=4
 debug_menu=0
@@ -183,6 +187,8 @@ assemble the archive. The launcher itself does not trigger builds or uploads.
 | `WPJ2_INTEGER_SCALING=0|1` | Requested scaling mode |
 | `WPJ2_AUDIO_VOLUME=0..100` | Requested volume |
 | `WPJ2_GRAPHICS_API` | Auto, D3D12, Vulkan or Metal |
+| `WPJ2_WIDESCREEN=0|1` | Fill windows wider than 4:3 (default 1) |
+| `WPJ2_HD_TEXT=0|1` | Dialog text in the vector font (default 1) |
 | `WPJ2_MOUSE=0|1` | Guide Bird with the mouse (default 1) |
 | `WPJ2_FF_SPEED=2..16` | Fast-forward multiplier for Tab / F6 (default 4) |
 | `WPJ2_DEBUG_MENU=0|1` | Start in the game's developer menu (default 0) |

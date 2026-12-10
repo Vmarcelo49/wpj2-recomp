@@ -254,7 +254,7 @@ else()
 endif()
 
 # RT64: let a widescreen scissor anchored to the right edge reach the last
-# column of the image (src/graphics/widescreen_dl.cpp).
+# column of the image (src/graphics/dl_pass.cpp).
 set(WPJ2_RT64_DIR "${CMAKE_CURRENT_SOURCE_DIR}/lib/RT64")
 set(WPJ2_RT64_EDGE_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/RT64/right-edge-alignment.patch")
 file(READ "${WPJ2_RT64_DIR}/src/render/rt64_framebuffer_renderer.cpp" wpj2_rt64_fb_renderer_source)
@@ -460,6 +460,19 @@ else()
     set(WPJ2_SDL2_LIBRARIES SDL2::SDL2)
 endif()
 
+# Vector font for high-resolution dialog text (src/game/hd_text.cpp), built
+# into the executable.
+set(WPJ2_TEXT_FONT "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/wpj2-text.otf")
+set(WPJ2_TEXT_FONT_SOURCE "${CMAKE_CURRENT_BINARY_DIR}/generated/wpj2_text_font.c")
+add_custom_command(
+    OUTPUT "${WPJ2_TEXT_FONT_SOURCE}"
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    COMMAND ${CMAKE_COMMAND} -DINPUT=${WPJ2_TEXT_FONT} -DOUTPUT=${WPJ2_TEXT_FONT_SOURCE}
+            -DSYMBOL=wpj2_text_font -P "${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_file.cmake"
+    DEPENDS "${WPJ2_TEXT_FONT}" "${CMAKE_CURRENT_SOURCE_DIR}/scripts/embed_file.cmake"
+    COMMENT "Embedding resources/fonts/wpj2-text.otf"
+    VERBATIM)
+
 add_executable(wpj2
     ${CMAKE_CURRENT_SOURCE_DIR}/src/main.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics/rt64_renderer.cpp
@@ -473,7 +486,9 @@ add_executable(wpj2
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/bird_cursor.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/speed_control.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/widescreen.cpp
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics/widescreen_dl.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game/hd_text.cpp
+    ${WPJ2_TEXT_FONT_SOURCE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics/dl_pass.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/devtools/devtools.cpp
     ${WPJ2_ICON_RC}
 )
@@ -559,6 +574,7 @@ install(FILES
     "${CMAKE_CURRENT_SOURCE_DIR}/README.md"
     "${CMAKE_CURRENT_SOURCE_DIR}/VERSION"
     "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/Roboto-OFL.txt"
+    "${CMAKE_CURRENT_SOURCE_DIR}/resources/fonts/NotoSansCJK-OFL.txt"
     DESTINATION share/wpj2-recomp)
 install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/docs/"
     DESTINATION share/wpj2-recomp/docs)

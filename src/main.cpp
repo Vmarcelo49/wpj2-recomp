@@ -63,6 +63,7 @@
 #include "game_hooks.hpp"
 #include "speed_control.hpp"
 #include "widescreen.hpp"
+#include "hd_text.hpp"
 
 // Toggle renderer scaling mode (integer ↔ stretch). Defined in rt64_renderer.cpp.
 namespace wpj2 {
@@ -188,6 +189,10 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
                 case SDL_SCANCODE_TAB:
                     // Hold Tab to fast forward.
                     wpj2::speed::set_held(true);
+                    break;
+                case SDL_SCANCODE_F4:
+                    // Dialog text: smooth vector font or the original pixels.
+                    if (!event.key.repeat) wpj2::hd_text::set_enabled(!wpj2::hd_text::enabled());
                     break;
                 case SDL_SCANCODE_F6:
                     if (!event.key.repeat) wpj2::speed::toggle_latched();
@@ -368,6 +373,7 @@ int main(int argc, char** argv) {
         wpj2::widescreen::set_window_size(window_w, window_h);
     }
     wpj2::widescreen::set_enabled(env_flag("WPJ2_WIDESCREEN", true));
+    wpj2::hd_text::set_enabled(env_flag("WPJ2_HD_TEXT", true));
     wpj2::audio_set_volume(env_volume());
 
     // Mouse steers Bird (the game's cursor); on by default.

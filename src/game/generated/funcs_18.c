@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "shims.h"
 #include "funcs.h"
+#include "wpj2_patches.h"
 
 RECOMP_FUNC void func_80086514(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -2951,7 +2952,7 @@ RECOMP_FUNC void func_80091A04(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
     int c1cs = 0;
     // 0x80091A04: addiu       $sp, $sp, -0x28
-    ctx->r29 = ADD32(ctx->r29, -0X28);
+    wpj2_text_glyph(rdram, (int32_t)ctx->r4, (int32_t)ctx->r5, 8, 8); ctx->r29 = ADD32(ctx->r29, -0X28); /* WPJ2 patch */
     // 0x80091A08: sw          $ra, 0x14($sp)
     MEM_W(0X14, ctx->r29) = ctx->r31;
     // 0x80091A0C: sw          $a0, 0x28($sp)

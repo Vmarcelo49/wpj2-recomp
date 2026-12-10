@@ -81,6 +81,29 @@ PATCHES = {
     ],
 }
 
+# High-resolution dialog text (src/game/hd_text.cpp): each glyph routine
+# reports the character it is about to draw (code, advance, bitmap width and
+# height), and the dialog code reports clearing its text strip and copying
+# it into the three slice images (stack slots 0x34, 0x30, 0x2C hold their
+# addresses at 0x80030DE0).
+def glyph_hook(vram, frame, width, rows):
+    stmt = f"ctx->r29 = ADD32(ctx->r29, -{frame});"
+    return (vram, stmt, f"wpj2_text_glyph(rdram, (int32_t)ctx->r4, (int32_t)ctx->r5, {width}, {rows}); "
+                        f"{stmt} {MARK}")
+
+
+PATCHES.update({
+    "func_80091A04": [glyph_hook(0x80091A04, "0X28", 8, 8)],
+    "func_80091E34": [glyph_hook(0x80091E34, "0X28", 10, 10)],
+    "func_80093B30": [glyph_hook(0x80093B30, "0X28", 16, 16)],
+    "func_80094230": [glyph_hook(0x80094230, "0X30", 12, 12)],
+    "func_8002DA1C": [(0x8002DA1C, "ctx->r29 = ADD32(ctx->r29, -0X8);",
+                       f"wpj2_text_clear(rdram); ctx->r29 = ADD32(ctx->r29, -0X8); {MARK}")],
+    "func_800305A4": [(0x80030DE0, "ctx->r15 = S32(0X8018 << 16);",
+                       "wpj2_text_copy(rdram, (uint32_t)MEM_W(0X34, ctx->r29), (uint32_t)MEM_W(0X30, ctx->r29), "
+                       f"(uint32_t)MEM_W(0X2C, ctx->r29)); ctx->r15 = S32(0X8018 << 16); {MARK}")],
+})
+
 FUNC_RE = re.compile(r"^RECOMP_FUNC void (\w+)\(")
 
 

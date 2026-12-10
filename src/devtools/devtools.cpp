@@ -64,6 +64,16 @@ struct TimedButtons {
     int frames = 0;
 };
 
+struct TimedKey {
+    SDL_Scancode code = SDL_SCANCODE_UNKNOWN;
+    int frames = 0;
+};
+
+struct TimedMouseButton {
+    uint8_t button = 0;
+    int frames = 0;
+};
+
 bool g_enabled = false;
 std::filesystem::path g_out_dir;
 std::filesystem::path g_cmd_file;
@@ -81,6 +91,14 @@ int g_stick_frames = 0;
 int g_click_frames = 0;
 bool g_click_right = false;
 std::vector<Watch> g_watches;
+std::vector<TimedKey> g_keys;
+std::vector<uint8_t> g_key_state;
+std::vector<TimedMouseButton> g_mouse_buttons;
+int g_pointer_x = 0, g_pointer_y = 0;
+bool g_input_log = false;
+bool g_input_logged = false;
+uint16_t g_last_buttons = 0;
+int g_last_x = 0, g_last_y = 0;
 
 // Set from the main thread (hotkeys), consumed on the game thread.
 std::atomic<bool> g_dump_requested{false};
@@ -225,7 +243,14 @@ std::filesystem::path output_path(const std::string& name) {
 // Drops every queued command and scripted input. Runs when the command is
 // read, not when it reaches the front of the queue, so it can interrupt a
 // long script.
+void push_key(SDL_Scancode code, bool down);
+void push_mouse_button(uint8_t button, bool down);
+
 void clear_script() {
+    for (const TimedKey& key : g_keys) push_key(key.code, false);
+    g_keys.clear();
+    for (const TimedMouseButton& button : g_mouse_buttons) push_mouse_button(button.button, false);
+    g_mouse_buttons.clear();
     g_queue.clear();
     g_wait_frames = 0;
     g_held = 0;
@@ -276,6 +301,30 @@ void do_dump(const std::string& name) {
 
 // Executes one command. Returns false when the script must stop for now
 // (wait), true to continue with the next command in the same frame.
+// Synthetic SDL events, as the platform layer would send them. SDL_PushEvent
+// may be called from any thread.
+void push_key(SDL_Scancode code, bool down) {
+    SDL_Event event{};
+    event.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+    event.key.windowID = mouse::window_id();
+    event.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.key.keysym.scancode = code;
+    event.key.keysym.sym = SDL_GetKeyFromScancode(code);
+    SDL_PushEvent(&event);
+}
+
+void push_mouse_button(uint8_t button, bool down) {
+    SDL_Event event{};
+    event.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+    event.button.windowID = mouse::window_id();
+    event.button.button = button;
+    event.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+    event.button.clicks = 1;
+    event.button.x = g_pointer_x;
+    event.button.y = g_pointer_y;
+    SDL_PushEvent(&event);
+}
+
 bool execute(const std::string& line) {
     std::istringstream stream(line);
     std::vector<std::string> args;
@@ -433,6 +482,50 @@ bool execute(const std::string& line) {
         mouse::add_virtual_wheel(int(notches));
         return true;
     }
+    if (cmd == "key") {
+        std::string name = arg(1);
+        std::replace(name.begin(), name.end(), '_', ' ');
+        const SDL_Scancode code = SDL_GetScancodeFromName(name.c_str());
+        if (code == SDL_SCANCODE_UNKNOWN) { log("bad key: " + line); return true; }
+        long long frames = 4;
+        parse_int(arg(2), &frames);
+        push_key(code, true);
+        g_keys.push_back({code, int(std::max<long long>(frames, 1))});
+        return true;
+    }
+    if (cmd == "pointer") {
+        long long x = 0, y = 0;
+        if (!parse_int(arg(1), &x) || !parse_int(arg(2), &y)) { log("bad pointer: " + line); return true; }
+        g_pointer_x = int(x);
+        g_pointer_y = int(y);
+        SDL_Event event{};
+        event.type = SDL_MOUSEMOTION;
+        event.motion.windowID = mouse::window_id();
+        event.motion.x = g_pointer_x;
+        event.motion.y = g_pointer_y;
+        SDL_PushEvent(&event);
+        return true;
+    }
+    if (cmd == "button") {
+        const std::string name = lower(arg(1));
+        uint8_t button = 0;
+        if (name == "left") button = SDL_BUTTON_LEFT;
+        else if (name == "middle") button = SDL_BUTTON_MIDDLE;
+        else if (name == "right") button = SDL_BUTTON_RIGHT;
+        else if (name == "x1") button = SDL_BUTTON_X1;
+        else if (name == "x2") button = SDL_BUTTON_X2;
+        else { log("bad button: " + line); return true; }
+        long long frames = 4;
+        parse_int(arg(2), &frames);
+        push_mouse_button(button, true);
+        g_mouse_buttons.push_back({button, int(std::max<long long>(frames, 1))});
+        return true;
+    }
+    if (cmd == "inputlog") {
+        g_input_log = lower(arg(1)) != "off";
+        g_input_logged = false;
+        return true;
+    }
     if (cmd == "trap") {
         uint32_t address = 0;
         if (!parse_address(arg(1), &address)) { log("bad trap: " + line); return true; }
@@ -553,6 +646,49 @@ void apply_input(int controller, uint16_t* buttons, float* x, float* y) {
         mouse::set_virtual_buttons(!g_click_right, g_click_right);
         if (--g_click_frames == 0) mouse::set_virtual_buttons(false, false);
     }
+    for (auto it = g_mouse_buttons.begin(); it != g_mouse_buttons.end();) {
+        if (--it->frames <= 0) {
+            push_mouse_button(it->button, false);
+            it = g_mouse_buttons.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+const uint8_t* keyboard_state(const uint8_t* state, int count) {
+    if (!g_enabled || g_keys.empty()) return state;
+    g_key_state.assign(state, state + count);
+    for (auto it = g_keys.begin(); it != g_keys.end();) {
+        if (it->code < count) g_key_state[it->code] = 1;
+        if (--it->frames <= 0) {
+            push_key(it->code, false);
+            it = g_keys.erase(it);
+        } else {
+            ++it;
+        }
+    }
+    return g_key_state.data();
+}
+
+void observe_input(uint16_t buttons, float x, float y) {
+    if (!g_enabled || !g_input_log) return;
+    const int ix = int(std::lround(x * 100.0f)), iy = int(std::lround(y * 100.0f));
+    if (g_input_logged && buttons == g_last_buttons && ix == g_last_x && iy == g_last_y) return;
+    g_input_logged = true;
+    g_last_buttons = buttons;
+    g_last_x = ix;
+    g_last_y = iy;
+    static const char* const names[16] = {"CR", "CL", "CD", "CU", "R", "L", "?", "?",
+                                          "DR", "DL", "DD", "DU", "START", "Z", "B", "A"};
+    std::string text = "input";
+    for (int bit = 15; bit >= 0; --bit) {
+        if (buttons & (1u << bit)) text += std::string(" ") + names[bit];
+    }
+    if (buttons == 0) text += " -";
+    char stick[48];
+    snprintf(stick, sizeof(stick), " stick %.2f %.2f", x, y);
+    log(text + stick);
 }
 
 bool handle_event(const SDL_Event& event) {

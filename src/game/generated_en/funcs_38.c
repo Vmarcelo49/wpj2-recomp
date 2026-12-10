@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "shims.h"
 #include "funcs.h"
+#include "wpj2_patches.h"
 
 RECOMP_FUNC void func_8009230C(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -4215,7 +4216,7 @@ RECOMP_FUNC void func_80093B30(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
     int c1cs = 0;
     // 0x80093B30: addiu       $sp, $sp, -0x28
-    ctx->r29 = ADD32(ctx->r29, -0X28);
+    wpj2_text_glyph(rdram, (int32_t)ctx->r4, (int32_t)ctx->r5, 16, 16); ctx->r29 = ADD32(ctx->r29, -0X28); /* WPJ2 patch */
     // 0x80093B34: sw          $ra, 0x14($sp)
     MEM_W(0X14, ctx->r29) = ctx->r31;
     // 0x80093B38: sw          $a0, 0x28($sp)
@@ -5411,7 +5412,7 @@ RECOMP_FUNC void func_80094230(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
     int c1cs = 0;
     // 0x80094230: addiu       $sp, $sp, -0x30
-    ctx->r29 = ADD32(ctx->r29, -0X30);
+    wpj2_text_glyph(rdram, (int32_t)ctx->r4, (int32_t)ctx->r5, 12, 12); ctx->r29 = ADD32(ctx->r29, -0X30); /* WPJ2 patch */
     // 0x80094234: sw          $ra, 0x1C($sp)
     MEM_W(0X1C, ctx->r29) = ctx->r31;
     // 0x80094238: sw          $a0, 0x30($sp)

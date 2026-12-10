@@ -38,7 +38,8 @@ install -m 755 -- "$en_build/wpj2-en" "$stage/bin/wpj2-en"
 install -m 644 -- "$repo_root/patches/Wpj2e_v1_z64.ips" \
     "$stage/share/wpj2-recomp/patches/Wpj2e_v1_z64.ips"
 install -m 644 -- "$repo_root/LICENSE" "$repo_root/README.md" "$repo_root/VERSION" \
-    "$repo_root/resources/fonts/Roboto-OFL.txt" "$stage/share/wpj2-recomp/"
+    "$repo_root/resources/fonts/Roboto-OFL.txt" "$repo_root/resources/fonts/NotoSansCJK-OFL.txt" \
+    "$stage/share/wpj2-recomp/"
 cp -R -- "$repo_root/docs/." "$stage/share/wpj2-recomp/docs/"
 
 cat > "$stage/RELEASE.json" <<EOF

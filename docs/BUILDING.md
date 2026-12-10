@@ -204,6 +204,23 @@ The checked-in `src/game/generated_en/` tree lets release builds skip ROM-based
 regeneration. `scripts/ips_to_bps.py` can produce a BPS for independent
 verification. Never mix JP and EN generated trees or config directories.
 
+### Patches to the generated code
+
+Both checked-in trees carry a few edits for widescreen and high-resolution
+dialog text: screen-space constants routed through host helpers and calls to
+host hooks, all declared in `include/wpj2_patches.h` and marked
+`/* WPJ2 patch */`. After regenerating a tree, apply them again:
+
+```bash
+python3 scripts/apply_code_patches.py src/game/generated src/game/generated_en
+```
+
+The script is idempotent and stops if an expected statement is missing.
+
+CMake also applies the patches in `patches/` to the submodules when they are
+missing, among them `patches/RT64/right-edge-alignment.patch` (lets a scissor
+anchored to the right edge reach the last column, for widescreen).
+
 ## Release packaging
 
 Release principles and layout: [14-release-plan.md](14-release-plan.md). The
@@ -256,6 +273,14 @@ Release artwork and generated assets:
   with `python3 scripts/generate_icons.py`.
 - `resources/fonts/Roboto.ttf` (SIL OFL 1.1) — embedded in the launcher via
   `scripts/generate_launcher_font.py`; no runtime font library is needed.
+- `resources/fonts/wpj2-text.otf` (SIL OFL 1.1, `NotoSansCJK-OFL.txt`) — the
+  dialog font: Noto Sans CJK JP Medium cut down to ASCII, JIS X 0208 and
+  half-width katakana. CMake embeds it in the game executable
+  (`scripts/embed_file.cmake`) and `src/game/hd_text.cpp` rasterizes it with
+  stb_truetype from RT64's sources. Regenerate it, and the JIS X 0208 to Unicode
+  table `src/game/jis0208_table.hpp`, with
+  `python3 scripts/generate_text_font.py --font NotoSansCJK-Medium.ttc`
+  (needs fontTools).
 
 ## Tests
 
@@ -295,8 +320,16 @@ press L 3
 ```
 
 Commands include `press`, `hold`, `stick`, `mouse X Y`, `click`, `wheel`,
-`peek`, `poke`, `watch`, `dump`, `speed N`, `scene S R`, `debugmenu on|off`,
-`trap ADDR` and `clear`. `F5` dumps RDRAM when `WPJ2_DEVTOOLS=1`.
+`peek`, `poke`, `watch`, `dump`, `gfxdump`, `speed N`, `scene S R`,
+`debugmenu on|off`, `trap ADDR` and `clear`. `F5` dumps RDRAM when
+`WPJ2_DEVTOOLS=1`.
+
+Input can also go through the same path as a real keyboard and mouse, which
+tests the mappings and hotkeys end to end: `key NAME [N]` presses a key (SDL
+key names, `_` for spaces: `Return`, `Left_Shift`, `F4`), `pointer X Y` moves
+the system pointer to a window pixel, `button left|right|middle|x1|x2 [N]`
+clicks there, and `inputlog on` logs controller 1's final state whenever it
+changes.
 
 Helpers in `scripts/dev/`:
 
@@ -305,6 +338,11 @@ Helpers in `scripts/dev/`:
 - `ram_view.py` — print the same region of several dumps side by side.
 - `gdb_watch.py` — run the game under gdb; the `trap ADDR` command arms a
   hardware watchpoint that logs which recompiled functions write an address.
+- `gbi_dump.py` — decode a display list captured with the `gfxdump BASE N`
+  command (Fast3D commands, nested lists, rectangles and scissors).
+
+`WPJ2_DL_DEBUG=1` logs what the display list pass changes now and then, and
+`WPJ2_TEXT_DEBUG=1` logs each character the dialog text module sees.
 
 The launcher accepts scripted input too (`WPJ2_LAUNCHER_SCRIPT`, see
 [17 — Launcher](17-launcher.md)).

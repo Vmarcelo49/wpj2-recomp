@@ -242,7 +242,8 @@ install -m 644 -- "$repo_root/patches/Wpj2e_v1_z64.ips" \
     "$appdir/usr/share/wpj2/patches/Wpj2e_v1_z64.ips"
 install -m 644 -- "$repo_root/LICENSE" "$repo_root/README.md" \
     "$repo_root/docs/13-english-patch.md" \
-    "$repo_root/resources/fonts/Roboto-OFL.txt" "$appdir/usr/share/doc/wpj2/"
+    "$repo_root/resources/fonts/Roboto-OFL.txt" "$repo_root/resources/fonts/NotoSansCJK-OFL.txt" \
+    "$appdir/usr/share/doc/wpj2/"
 
 if command -v desktop-file-validate >/dev/null 2>&1; then
     desktop-file-validate "$appdir/usr/share/applications/wpj2.desktop"

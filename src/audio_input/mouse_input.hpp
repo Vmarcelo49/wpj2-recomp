@@ -47,6 +47,8 @@ void refresh_cursor();
 void set_virtual_position(float x, float y);
 void set_virtual_buttons(bool left, bool right);
 void add_virtual_wheel(int notches);
+// The game window's SDL id, 0 before init (for synthetic pointer events).
+uint32_t window_id();
 
 } // namespace wpj2::mouse
 

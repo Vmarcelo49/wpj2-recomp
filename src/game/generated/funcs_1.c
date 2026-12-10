@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "shims.h"
 #include "funcs.h"
+#include "wpj2_patches.h"
 
 RECOMP_FUNC void alAudioFrame(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -6974,7 +6975,7 @@ RECOMP_FUNC void func_8002DA1C(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
     int c1cs = 0;
     // 0x8002DA1C: addiu       $sp, $sp, -0x8
-    ctx->r29 = ADD32(ctx->r29, -0X8);
+    wpj2_text_clear(rdram); ctx->r29 = ADD32(ctx->r29, -0X8); /* WPJ2 patch */
     // 0x8002DA20: lui         $t6, 0x8018
     ctx->r14 = S32(0X8018 << 16);
     // 0x8002DA24: lw          $t6, 0x69C8($t6)

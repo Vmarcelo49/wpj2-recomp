@@ -88,6 +88,8 @@ message box at the bottom explains whatever the hand points at.
 | Volume | 0–100 % (drag the slider or use the mouse wheel) |
 | Mouse | On / Off: guide Bird with the mouse |
 | Fast forward | 2x, 3x, 4x, 6x or 8x, used by Tab / F6 |
+| Widescreen | On / Off: fill a wide window (see below) |
+| Text | Smooth (high-resolution font) / Pixel (the original font) |
 | Dev menu | Off / On: start in the game's developer menu |
 
 Press **Play** (or **Enter**) to start the game; your settings are saved at
@@ -128,12 +130,30 @@ is running.
 | **F6** | Fast forward on / off |
 | **F7** | Change the fast-forward speed (2x, 3x, 4x, 6x, 8x) |
 | **F8** | Developer menu on / off (**R** opens it in game) |
+| **F4** | Dialog text: smooth font ↔ original pixel font |
 | **F9** | Toggle integer scaling ↔ stretch to screen |
+| **F10** | Widescreen on / off |
 | **F11** | Toggle fullscreen |
 
 The window title shows `[>> 4x]` while fast forward is on. To skip the long
 opening, turn on the developer menu, choose **SCENE SELECT**, set scene 1-1
 (A / B change the scene, the C buttons the room) and press **L**.
+
+### Widescreen
+
+With **Widescreen** on (the default) and a window wider than 4:3, the picture
+fills the whole window. The 2D scenes draw more of the world on both sides of
+the original 4:3 view, so wide rooms show more of the scenery while Josette
+walks, and Bird can fly over the extra area. 3D scenes such as the submarine
+use the full width too. Beyond the edges of a room the game has nothing to
+draw, so those areas stay black. In a 4:3 window nothing changes.
+
+### Dialog text
+
+With **Text** set to **Smooth** (the default), the dialog boxes draw their text
+with a high-resolution vector font (Noto Sans CJK JP) in the same place and
+color as the original pixel font, in both Japanese and English. Other text,
+such as menus, keeps the original font. **F4** switches while playing.
 
 ### Saves
 
@@ -159,7 +179,9 @@ not mix Japanese and English save folders.
 
 ## Legal note
 
-The source code is released under the [MIT License](LICENSE). This project does
+The source code is released under the [MIT License](LICENSE). The bundled
+fonts (Roboto in the launcher, a subset of Noto Sans CJK JP for dialog text)
+are under the SIL Open Font License; see `resources/fonts`. This project does
 **not** include or distribute any ROM, game assets, or copyrighted game data.
 You must provide your own legally obtained copy of Wonder Project J2. The
 community English translation patch is included as data only. Software

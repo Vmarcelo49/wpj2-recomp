@@ -1,6 +1,7 @@
 #include "recomp.h"
 #include "shims.h"
 #include "funcs.h"
+#include "wpj2_patches.h"
 
 RECOMP_FUNC void func_8002BB04(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
@@ -5374,7 +5375,7 @@ RECOMP_FUNC void func_8002DA1C(uint8_t* rdram, recomp_context* ctx) {
     uint64_t hi = 0, lo = 0, result = 0;
     int c1cs = 0;
     // 0x8002DA1C: addiu       $sp, $sp, -0x8
-    ctx->r29 = ADD32(ctx->r29, -0X8);
+    wpj2_text_clear(rdram); ctx->r29 = ADD32(ctx->r29, -0X8); /* WPJ2 patch */
     // 0x8002DA20: lui         $t6, 0x8018
     ctx->r14 = S32(0X8018 << 16);
     // 0x8002DA24: lw          $t6, 0x69C8($t6)
@@ -14095,7 +14096,7 @@ L_80030DC0:
     // 0x80030DDC: sw          $t5, 0x128($t6)
     MEM_W(0X128, ctx->r14) = ctx->r13;
     // 0x80030DE0: lui         $t7, 0x8018
-    ctx->r15 = S32(0X8018 << 16);
+    wpj2_text_copy(rdram, (uint32_t)MEM_W(0X34, ctx->r29), (uint32_t)MEM_W(0X30, ctx->r29), (uint32_t)MEM_W(0X2C, ctx->r29)); ctx->r15 = S32(0X8018 << 16); /* WPJ2 patch */
     // 0x80030DE4: lw          $t7, 0x69C8($t7)
     ctx->r15 = MEM_W(ctx->r15, 0X69C8);
     // 0x80030DE8: nop

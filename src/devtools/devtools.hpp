@@ -30,6 +30,15 @@
  *   mouse X Y                  move the Bird cursor to N64 screen pixel X,Y
  *   click [left|right] [N=4]   mouse button for N frames
  *   wheel N                    mouse wheel notches (+ up = C-left, - down = C-right)
+ *   key NAME [N=4]             press a keyboard key for N frames, as if typed:
+ *                              hotkeys see the key events and the game reads
+ *                              it through the keyboard mapping. NAME is an SDL
+ *                              key name, '_' for spaces (Return, Left_Shift, F4)
+ *   pointer X Y                move the system mouse pointer to window pixel
+ *                              X,Y (goes through the window to game mapping)
+ *   button NAME [N=4]          mouse button left|middle|right|x1|x2 at the
+ *                              pointer for N frames
+ *   inputlog on|off            log controller 1's final state when it changes
  *   trap ADDR                  call wpj2_devtools_trap(ADDR, host pointer);
  *                              scripts/dev/gdb_watch.py turns it into a
  *                              hardware watchpoint that logs the writers
@@ -61,6 +70,10 @@ bool enabled();
 void on_frame();
 // Game thread: lets scripted input replace or extend controller 1's state.
 void apply_input(int controller, uint16_t* buttons, float* x, float* y);
+// Game thread: the keyboard state with keys pressed by `key` added.
+const uint8_t* keyboard_state(const uint8_t* state, int count);
+// Game thread: controller 1's final state, for `inputlog`.
+void observe_input(uint16_t buttons, float x, float y);
 
 // Main thread: hotkeys. Returns true when the event was consumed.
 bool handle_event(const SDL_Event& event);

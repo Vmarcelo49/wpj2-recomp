@@ -243,6 +243,10 @@ void set_virtual_buttons(bool left, bool right) {
     g_virtual_right = right;
 }
 
+uint32_t window_id() {
+    return g_window != nullptr ? SDL_GetWindowID(g_window) : 0;
+}
+
 void add_virtual_wheel(int notches) {
     std::lock_guard lock{g_mutex};
     g_wheel_pending = std::clamp(g_wheel_pending + notches, -kWheelMaxPending, kWheelMaxPending);

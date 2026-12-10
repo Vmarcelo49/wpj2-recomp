@@ -29,6 +29,8 @@ struct Config {
     bool integer_scaling = true;
     int audio_volume = 100;
     std::string graphics_api = "Auto";
+    bool widescreen = true;       // more of the 2D world beside the 4:3 view (WPJ2_WIDESCREEN)
+    bool hd_text = true;          // dialog text in a smooth vector font (WPJ2_HD_TEXT)
     bool mouse_control = true;    // guide Bird with the mouse (WPJ2_MOUSE)
     int fast_forward_speed = kDefaultFastForwardSpeed;  // WPJ2_FF_SPEED
     bool debug_menu = false;      // the game's developer menu (WPJ2_DEBUG_MENU)

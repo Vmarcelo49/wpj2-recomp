@@ -176,8 +176,9 @@ bool input_get(int controller_num, uint16_t* buttons, float* x, float* y) {
 
     if (controller_num == 0) {
         // P1: keyboard OR gamepad if attached
-        const Uint8* kb = SDL_GetKeyboardState(nullptr);
-        b = keyboard_to_n64(kb);
+        int key_count = 0;
+        const Uint8* kb = SDL_GetKeyboardState(&key_count);
+        b = keyboard_to_n64(devtools::keyboard_state(kb, key_count));
         if (g_pads[0] != nullptr) {
             b |= gamepad_to_n64(g_pads[0]);
             gamepad_analog(g_pads[0], &ax, &ay);
@@ -190,6 +191,7 @@ bool input_get(int controller_num, uint16_t* buttons, float* x, float* y) {
     if (controller_num == 0) {
         devtools::apply_input(0, &b, &ax, &ay);
         mouse::apply(&b, &ax, &ay);
+        devtools::observe_input(b, ax, ay);
     }
 
     *buttons = b;

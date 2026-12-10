@@ -671,7 +671,7 @@ void draw_message_box(Painter& p, SDL_Renderer* renderer, const SDL_FRect& b) {
 // Launcher model
 // ---------------------------------------------------------------------------
 enum class Item {
-    Language, Display, Scaling, Renderer, Volume, Mouse, FastForward, DevMenu,
+    Language, Display, Scaling, Renderer, Volume, Mouse, FastForward, Widescreen, Text, DevMenu,
     Play, Controls, Save, Quit, CheckRom, OpenFolder,
 };
 
@@ -700,6 +700,8 @@ const char* label_of(Item item) {
         case Item::Volume: return "Volume";
         case Item::Mouse: return "Mouse";
         case Item::FastForward: return "Fast forward";
+        case Item::Widescreen: return "Widescreen";
+        case Item::Text: return "Text";
         case Item::DevMenu: return "Dev menu";
         case Item::Play: return "Play";
         case Item::Controls: return "Controls";
@@ -981,7 +983,9 @@ std::vector<std::string> Launcher::values(Item item) const {
         case Item::Display: return {"Window", "Fullscreen"};
         case Item::Scaling: return {"Integer", "Stretch"};
         case Item::Renderer: return renderer_choices();
+        case Item::Text: return {"Pixel", "Smooth"};
         case Item::Mouse:
+        case Item::Widescreen:
         case Item::DevMenu: return {"Off", "On"};
         default: return {};
     }
@@ -1000,6 +1004,8 @@ int Launcher::value_index(Item item) const {
             return -1;
         }
         case Item::Mouse: return config_.mouse_control ? 1 : 0;
+        case Item::Widescreen: return config_.widescreen ? 1 : 0;
+        case Item::Text: return config_.hd_text ? 1 : 0;
         case Item::DevMenu: return config_.debug_menu ? 1 : 0;
         default: return -1;
     }
@@ -1018,6 +1024,8 @@ void Launcher::set_value(Item item, int index) {
             break;
         }
         case Item::Mouse: config_.mouse_control = index == 1; break;
+        case Item::Widescreen: config_.widescreen = index == 1; break;
+        case Item::Text: config_.hd_text = index == 1; break;
         case Item::DevMenu: config_.debug_menu = index == 1; break;
         default: break;
     }
@@ -1161,6 +1169,12 @@ std::string Launcher::description(Item item) const {
         case Item::FastForward:
             return "How fast the game runs while you hold Tab, or after F6 turns fast forward on. "
                    "F7 changes it while playing.";
+        case Item::Widescreen:
+            return "Fills a wide window: the 2D scenes show more of the world beside the 4:3 view, "
+                   "and 3D scenes fill the width. F10 switches while playing.";
+        case Item::Text:
+            return "Smooth draws the dialog text with a high-resolution font instead of the original "
+                   "pixel font. F4 switches while playing.";
         case Item::DevMenu:
             return "Starts in the game's hidden developer menu (scene, event and sound select) "
                    "and lets R open it in game. Handy for testing. F8 toggles it while playing.";
@@ -1269,7 +1283,9 @@ void Launcher::build_layout() {
         add_slider(Item::Volume, kLeftX, kLeftWidth, 374, kLeftValueX);
         add_choice(Item::Mouse, kRightX, kRightWidth, 164, kRightValueX);
         add_stepper(Item::FastForward, kRightX, kRightWidth, 194, kRightValueX);
-        add_choice(Item::DevMenu, kRightX, kRightWidth, 258, kRightValueX);
+        add_choice(Item::Widescreen, kRightX, kRightWidth, 258, kRightValueX);
+        add_choice(Item::Text, kRightX, kRightWidth, 288, kRightValueX);
+        add_choice(Item::DevMenu, kRightX, kRightWidth, 352, kRightValueX);
     }
     const float row_x = kSignPaper.x + 4;
     const float row_w = kSignPaper.w - 8;
@@ -1832,23 +1848,10 @@ void Launcher::draw_settings() {
     p.text(FontId::Caption, kLeftX + 28, 430, "Enter: play    F1: all controls", pal::ink_soft);
 
     draw_heading(p, kRightX, 136, "Gameplay");
-    draw_heading(p, kRightX, 230, "Developer");
-    p.text(FontId::Caption, kRightX + 28, 298, "While playing:", pal::ink);
-    struct Hint { const char* key; const char* action; };
-    constexpr Hint hints[] = {
-        {"Tab", "hold to fast forward"},
-        {"F6", "fast forward on / off"},
-        {"F7", "fast forward speed"},
-        {"F8", "developer menu"},
-        {"F9", "integer / stretch"},
-        {"F11", "fullscreen"},
-    };
-    float y = 318;
-    for (const Hint& hint : hints) {
-        p.text(FontId::Caption, kRightX + 28, y, hint.key, pal::ink);
-        p.text(FontId::Caption, kRightX + 66, y, hint.action, pal::ink_soft);
-        y += 19;
-    }
+    draw_heading(p, kRightX, 230, "Picture");
+    draw_heading(p, kRightX, 324, "Developer");
+    p.text(FontId::Caption, kRightX + 28, 392, "While playing: Tab fast forward,", pal::ink_soft);
+    p.text(FontId::Caption, kRightX + 28, 410, "F4 text, F10 widescreen, F11 fullscreen", pal::ink_soft);
 
     for (const Widget& w : widgets_) {
         if (w.kind != Kind::Action) draw_widget(w);
@@ -2089,7 +2092,8 @@ void Launcher::draw_help() {
     const Binding hotkeys[] = {
         {"Tab (hold)", "Fast forward"}, {"F8", "Developer menu"},
         {"F6", "Fast forward on / off"}, {"F9", "Integer / stretch scaling"},
-        {"F7", "Fast forward speed"}, {"F11", "Fullscreen"},
+        {"F7", "Fast forward speed"}, {"F10", "Widescreen on / off"},
+        {"F4", "Pixel / smooth text"}, {"F11", "Fullscreen"},
     };
     for (size_t i = 0; i < std::size(hotkeys); ++i) {
         const float hx = kHelpPaper.x + 26 + static_cast<float>(i % 2) * 376;
@@ -2097,7 +2101,7 @@ void Launcher::draw_help() {
         p.text(FontId::Bold, hx, hy, hotkeys[i].input, pal::ink);
         p.text(FontId::Body, hx + 128, hy, hotkeys[i].action, pal::ink_soft);
     }
-    y += 3 * 26 + 12;
+    y += 4 * 26 + 6;
     for (const auto& line : p.wrap(FontId::Caption,
                                    "Skip the long intro: turn on the developer menu, choose SCENE SELECT, "
                                    "set 1-1 (A / B change the scene, C buttons the room) and press L.",
@@ -2260,6 +2264,10 @@ void print_help() {
         "  --stretch           Request stretched scaling\n"
         "  --volume N          Audio volume 0..100\n"
         "  --graphics API      Auto, D3D12, or Vulkan\n"
+        "  --widescreen        Fill wide windows with more of the world (default)\n"
+        "  --no-widescreen     Keep the 4:3 picture\n"
+        "  --hd-text           Smooth high-resolution dialog text (default)\n"
+        "  --pixel-text        The original pixel font\n"
         "  --mouse             Guide Bird with the mouse (default)\n"
         "  --no-mouse          Ignore the mouse in game\n"
         "  --ff-speed N        Fast-forward speed 2..16 (default 4)\n"
@@ -2343,6 +2351,14 @@ int main(int argc, char** argv) {
         }
         if (arg == "--stretch") {
             config.integer_scaling = false;
+            continue;
+        }
+        if (arg == "--widescreen" || arg == "--no-widescreen") {
+            config.widescreen = arg == "--widescreen";
+            continue;
+        }
+        if (arg == "--hd-text" || arg == "--pixel-text") {
+            config.hd_text = arg == "--hd-text";
             continue;
         }
         if (arg == "--mouse" || arg == "--no-mouse") {

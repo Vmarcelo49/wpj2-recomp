@@ -117,6 +117,36 @@ vibrate a physical controller. WPJ2 does not use rumble for gameplay.
 Press **F9** to toggle integer scaling and stretch-to-screen. The older `S`
 hotkey conflicted with D-pad Down and was removed.
 
+## Widescreen
+
+**F10** (or the launcher's **Widescreen**, `WPJ2_WIDESCREEN=0/1`, on by
+default) makes the picture fill a window wider than 4:3. The 2D scenes are
+drawn with a margin of extra columns on each side of the 4:3 view, sized to the
+window: the sprite routines centre and clip their sprites for the wider view
+(patched constants in the generated code, `scripts/apply_code_patches.py`), the
+background tile loop draws enough extra columns, Bird may fly over the margin,
+and a display list pass (`src/graphics/dl_pass.cpp`) moves the 2D back into
+place with RT64's extended GBI and widens the play-field scissor to the window
+edges. 3D scenes such as the submarine use RT64's own aspect expansion. In a
+4:3 window the margin is 0 and nothing changes. Integer scaling still applies
+to the vertical size; widescreen always fills the window's width.
+
+## Dialog text
+
+**F4** (or the launcher's **Text**, `WPJ2_HD_TEXT=0/1`, on by default) draws the
+dialog boxes' text with a vector font instead of the game's pixel fonts. The
+game prints dialog text one character at a time into a 240x26 strip and copies
+the strip into three slice textures; patched code reports each character and
+each copy to `src/game/hd_text.cpp`. The display list pass then draws the slices
+with those characters erased and draws each character again from
+`resources/fonts/wpj2-text.otf` (a subset of Noto Sans CJK JP, built into the
+executable) at several texels per game pixel, in the same place and palette
+color. Character codes are the game's Shift-JIS glyph index, mapped through
+`src/game/jis0208_table.hpp`. The English patch sets its text with full-width
+Latin codes and proportional spacing; those are drawn with the font's
+proportional Latin letters, fitted to the spacing the game uses. Text drawn
+elsewhere (menus, titles, gradient text) keeps the original font.
+
 ## Graphics API
 
 The launcher can choose **Auto**, **D3D12**, or **Vulkan**. Auto selects D3D12 on Windows and Vulkan on other platforms. If a backend fails to initialize, try a different option. The choice is exported as `WPJ2_GRAPHICS_API` to the game.

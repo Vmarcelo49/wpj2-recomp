@@ -12,7 +12,8 @@
 #include "rt64_renderer.hpp"
 #include "game_memory.hpp"
 #include "widescreen.hpp"
-#include "widescreen_dl.hpp"
+#include "dl_pass.hpp"
+#include "hd_text.hpp"
 
 #include "ultramodern/renderer_context.hpp"
 #include "ultramodern/ultra64.h"
@@ -377,11 +378,12 @@ void RT64RendererContext::send_dl(const OSTask* task) {
     //   is still in GBI format, not RDP format)
     capture_display_list(task, dl_start, dl_end, interpreter->hleGBI->ucode);
 
-    // Widescreen: move the widened 2D back into place (see widescreen_dl.cpp).
+    // Widescreen and high-resolution text edits (see dl_pass.cpp).
     if (pimpl_->widescreen_applied != widescreen::enabled()) {
         apply_display_config();
     }
-    const uint32_t start = widescreen_dl::prepare(pimpl_->rdram, dl_start, dl_end, widescreen::margin());
+    const uint32_t start =
+        dl_pass::prepare(pimpl_->rdram, dl_start, dl_end, widescreen::margin(), hd_text::enabled());
     pimpl_->app->processDisplayLists(pimpl_->rdram, start, start == dl_start ? dl_end : 0, true);
 }
 

@@ -32,6 +32,19 @@ uint32_t wpj2_ws_f64_hi(uint32_t hi, int32_t kind);
  * also cover 2M more pixels. */
 int32_t wpj2_ws_columns(int32_t count, int32_t size);
 
+/* High-resolution dialog text (src/game/hd_text.cpp). `rdram` is the
+ * recompiled code's RDRAM pointer.
+ *
+ * At the entry of a glyph routine, before it draws `code` and advances the
+ * text cursor by `advance` pixels; `rows` is the routine's bitmap height
+ * (8, 10, 12 or 16) and `width` its bitmap width. */
+void wpj2_text_glyph(uint8_t* rdram, int32_t code, int32_t advance, int32_t width, int32_t rows);
+/* When the game clears the dialog strip. */
+void wpj2_text_clear(uint8_t* rdram);
+/* When the game starts copying the dialog strip into its three slice images
+ * (virtual addresses of the 128-, 64- and 48-column slices). */
+void wpj2_text_copy(uint8_t* rdram, uint32_t slice0, uint32_t slice1, uint32_t slice2);
+
 #ifdef __cplusplus
 }
 #endif

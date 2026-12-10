@@ -275,6 +275,8 @@ Config load_config(const std::filesystem::path& path, std::string* error) {
     }
     config.audio_volume = std::clamp(config.audio_volume, 0, 100);
 
+    config.widescreen = parse_bool(get_or(values, "widescreen", "1"), true, error, "widescreen");
+    config.hd_text = parse_bool(get_or(values, "hd_text", "1"), true, error, "hd_text");
     config.mouse_control = parse_bool(get_or(values, "mouse_control", "1"), true, error, "mouse_control");
     config.debug_menu = parse_bool(get_or(values, "debug_menu", "0"), false, error, "debug_menu");
     const auto ff_speed = get_or(values, "fast_forward_speed",
@@ -324,6 +326,8 @@ bool save_config(const std::filesystem::path& path, const Config& config, std::s
          << "integer_scaling=" << (config.integer_scaling ? 1 : 0) << "\n"
          << "audio_volume=" << config.audio_volume << "\n"
          << "graphics_api=" << config.graphics_api << "\n"
+         << "widescreen=" << (config.widescreen ? 1 : 0) << "\n"
+         << "hd_text=" << (config.hd_text ? 1 : 0) << "\n"
          << "mouse_control=" << (config.mouse_control ? 1 : 0) << "\n"
          << "fast_forward_speed=" << config.fast_forward_speed << "\n"
          << "debug_menu=" << (config.debug_menu ? 1 : 0) << "\n"
@@ -649,6 +653,8 @@ LaunchPlan make_plan(const Config& config, std::string* error) {
     plan.environment.emplace_back("WPJ2_INTEGER_SCALING", config.integer_scaling ? "1" : "0");
     plan.environment.emplace_back("WPJ2_AUDIO_VOLUME", std::to_string(config.audio_volume));
     plan.environment.emplace_back("WPJ2_GRAPHICS_API", config.graphics_api);
+    plan.environment.emplace_back("WPJ2_WIDESCREEN", config.widescreen ? "1" : "0");
+    plan.environment.emplace_back("WPJ2_HD_TEXT", config.hd_text ? "1" : "0");
     plan.environment.emplace_back("WPJ2_MOUSE", config.mouse_control ? "1" : "0");
     plan.environment.emplace_back("WPJ2_FF_SPEED", std::to_string(std::clamp(
         config.fast_forward_speed, kMinFastForwardSpeed, kMaxFastForwardSpeed)));

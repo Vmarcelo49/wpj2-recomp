@@ -29,15 +29,19 @@ grep -q '^WPJ2_CONFIG_DIR=.*/jp$' <<<"${JP_PLAN}"
 grep -q '^WPJ2_MOUSE=1$' <<<"${JP_PLAN}"
 grep -q '^WPJ2_FF_SPEED=4$' <<<"${JP_PLAN}"
 grep -q '^WPJ2_DEBUG_MENU=0$' <<<"${JP_PLAN}"
+grep -q '^WPJ2_WIDESCREEN=1$' <<<"${JP_PLAN}"
+grep -q '^WPJ2_HD_TEXT=1$' <<<"${JP_PLAN}"
 
 # Gameplay options: command line, then saved and read back from the config.
 "${LAUNCHER}" --no-gui --dry-run --save-config --variant jp \
     --jp-rom "${JP_ROM}" --game-jp "${TMP}/wpj2.jp" --config "${TMP}/options.ini" \
-    --no-mouse --ff-speed 8 --debug-menu >/dev/null
+    --no-mouse --ff-speed 8 --debug-menu --no-widescreen --pixel-text >/dev/null
 OPTIONS_PLAN="$("${LAUNCHER}" --no-gui --dry-run --config "${TMP}/options.ini")"
 grep -q '^WPJ2_MOUSE=0$' <<<"${OPTIONS_PLAN}"
 grep -q '^WPJ2_FF_SPEED=8$' <<<"${OPTIONS_PLAN}"
 grep -q '^WPJ2_DEBUG_MENU=1$' <<<"${OPTIONS_PLAN}"
+grep -q '^WPJ2_WIDESCREEN=0$' <<<"${OPTIONS_PLAN}"
+grep -q '^WPJ2_HD_TEXT=0$' <<<"${OPTIONS_PLAN}"
 CLAMPED_PLAN="$("${LAUNCHER}" --no-gui --dry-run --config "${TMP}/options.ini" --ff-speed 99 --mouse)"
 grep -q '^WPJ2_FF_SPEED=16$' <<<"${CLAMPED_PLAN}"
 grep -q '^WPJ2_MOUSE=1$' <<<"${CLAMPED_PLAN}"
