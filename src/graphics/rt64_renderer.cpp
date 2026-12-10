@@ -10,6 +10,7 @@
 #endif
 
 #include "rt64_renderer.hpp"
+#include "game_memory.hpp"
 
 #include "ultramodern/renderer_context.hpp"
 #include "ultramodern/ultra64.h"
@@ -85,6 +86,18 @@ struct RT64RendererContext::Impl {
 
     std::atomic<uint64_t> dl_count{0};
     std::atomic<uint64_t> screen_count{0};
+
+    // Microcode bookkeeping for send_dl (graphics thread only). The game
+    // ships two RSP graphics microcodes; the second one is only reachable
+    // from the developer menu (SCENE SELECT, D-pad right) and is not in
+    // RT64's database. Display lists sent with an unknown microcode are
+    // interpreted with the last recognised one instead of crashing.
+    bool has_known_ucode = false;
+    uint32_t known_ucode_text = 0;
+    uint32_t known_ucode_data = 0;
+    bool has_unknown_ucode = false;
+    uint32_t unknown_ucode_text = 0;
+    uint32_t unknown_ucode_data = 0;
 };
 
 static bool g_launcher_integer_scaling = true;
@@ -290,7 +303,34 @@ void RT64RendererContext::send_dl(const OSTask* task) {
     // loadUCodeGBI is idempotent — it only re-detects when the ucode changes.
     uint32_t ucode_addr = (uint32_t)task->t.ucode;
     uint32_t ucode_data_addr = (uint32_t)task->t.ucode_data;
-    pimpl_->app->interpreter->loadUCodeGBI(ucode_addr, ucode_data_addr, true);
+    RT64::Interpreter* interpreter = pimpl_->app->interpreter.get();
+    const bool known_unknown = pimpl_->has_unknown_ucode &&
+                               pimpl_->unknown_ucode_text == ucode_addr &&
+                               pimpl_->unknown_ucode_data == ucode_data_addr;
+    if (!known_unknown) {
+        interpreter->loadUCodeGBI(ucode_addr, ucode_data_addr, true);
+        if (interpreter->hleGBI != nullptr) {
+            pimpl_->has_known_ucode = true;
+            pimpl_->known_ucode_text = ucode_addr;
+            pimpl_->known_ucode_data = ucode_data_addr;
+        } else {
+            fprintf(stderr, "[WPJ2/RT64] Unsupported RSP microcode (text 0x%08X, data 0x%08X): "
+                            "drawing its display lists with the last supported one\n",
+                    ucode_addr, ucode_data_addr);
+            pimpl_->has_unknown_ucode = true;
+            pimpl_->unknown_ucode_text = ucode_addr;
+            pimpl_->unknown_ucode_data = ucode_data_addr;
+        }
+    }
+    if (interpreter->hleGBI == nullptr || known_unknown) {
+        if (!pimpl_->has_known_ucode) {
+            return;  // nothing safe to interpret this display list with
+        }
+        interpreter->loadUCodeGBI(pimpl_->known_ucode_text, pimpl_->known_ucode_data, true);
+        if (interpreter->hleGBI == nullptr) {
+            return;
+        }
+    }
 
     // processDisplayLists(memory, dlStartAddress, dlEndAddress, isHLE)
     // isHLE=true: RT64 interprets GBI display list commands (F3D/F3DEX2)
@@ -384,6 +424,9 @@ create_rt64_render_context(uint8_t* rdram,
                            ultramodern::renderer::WindowHandle window_handle,
                            bool developer_mode)
 {
+    // The renderer is created with the game's RDRAM base; host-side hooks
+    // (mouse, developer tools) read and write game memory through it.
+    wpj2::mem::set_rdram(rdram);
     auto ctx = std::make_unique<RT64RendererContext>(rdram, window_handle, developer_mode);
     g_active_renderer = ctx.get();
     return ctx;

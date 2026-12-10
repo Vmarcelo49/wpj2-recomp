@@ -271,6 +271,44 @@ Both are GUI-free. The full patch test compares the rebuilt image with an
 independently Flips-produced canonical English ROM when it is available at
 `../wpj2-work/reference/english.z64` (overridable with `WPJ2_EN_ROM`).
 
+## Developer tools
+
+The game has a scripting and RAM inspection layer for testing without a
+person at the controls (`src/devtools/devtools.hpp` lists every command):
+
+```bash
+# Run a script from the first frame: input, waits, peeks/pokes, RAM dumps
+WPJ2_SCRIPT=boot.txt ./build/wpj2-jp
+# Or send commands while it runs: write cmd.txt.tmp, then rename it
+WPJ2_CMD_FILE=/tmp/cmd.txt ./build/wpj2-jp
+```
+
+Example `boot.txt` that skips the introduction through the developer menu
+(scene 1-1, then L), run with `WPJ2_DEBUG_MENU=1 WPJ2_SCRIPT=boot.txt`:
+
+```text
+wait 240
+poke 0x801A7320 s16 1
+poke 0x801A7338 s16 1
+wait 5
+press L 3
+```
+
+Commands include `press`, `hold`, `stick`, `mouse X Y`, `click`, `wheel`,
+`peek`, `poke`, `watch`, `dump`, `speed N`, `scene S R`, `debugmenu on|off`,
+`trap ADDR` and `clear`. `F5` dumps RDRAM when `WPJ2_DEVTOOLS=1`.
+
+Helpers in `scripts/dev/`:
+
+- `ram_search.py` — compare RDRAM dumps to find variables (`--delta`,
+  `--same`, `--changed`, `--monotonic`, `--range`).
+- `ram_view.py` — print the same region of several dumps side by side.
+- `gdb_watch.py` — run the game under gdb; the `trap ADDR` command arms a
+  hardware watchpoint that logs which recompiled functions write an address.
+
+The launcher accepts scripted input too (`WPJ2_LAUNCHER_SCRIPT`, see
+[17 — Launcher](17-launcher.md)).
+
 ## Build troubleshooting
 
 - **`recomp.h` not found while building PCH** — check `include_directories`

@@ -63,30 +63,38 @@ The first launch may take a few seconds while the game prepares its files.
 
 On startup the launcher looks for a valid ROM in the folder containing the
 executable (for AppImages, the folder containing the AppImage). If it cannot
-find one, you will see:
+find one, it shows that folder and asks for the ROM. Either:
 
-> ROM NOT DETECTED, PLEASE PLACE THE ROM ON THE SAME FOLDER AS THE EXECUTABLE
-> **CHECK FOR ROM**
+- drop the ROM file onto the launcher window, or
+- copy it into that folder (**Open folder** opens it) and choose
+  **Check again**. The launcher also looks again whenever its window gets the
+  focus back.
 
-Copy your ROM next to the executable and press the button (or Enter) to check
-again. Once a valid ROM is found, the main launcher menu appears.
+Once a valid ROM is found, the settings menu appears.
 
 ## Launcher and settings
 
-The launcher is the first screen you see. Use **Up/Down** to pick a row and
-**Left/Right** to change its value:
+The launcher is the first screen you see, styled after the game's own menus.
+Click a value to choose it, or use the keyboard (**Up/Down** pick a row,
+**Left/Right** change it) or a gamepad (D-pad, **A**, **Start** to play). The
+message box at the bottom explains whatever the hand points at.
 
 | Setting | Options |
 |---|---|
 | Language | Japanese (original) or English (fan translation) |
-| Fullscreen | On / Off |
-| Integer scaling | On (sharp 4:3 with borders) / Off (fill window) |
-| Audio volume | 0–100 |
-| Graphics API | Auto, D3D12, or Vulkan |
+| Mode | Window / Fullscreen |
+| Scaling | Integer (sharp 4:3 with borders) / Stretch (fill window) |
+| Renderer | Auto, D3D12 (Windows), or Vulkan |
+| Volume | 0–100 % (drag the slider or use the mouse wheel) |
+| Mouse | On / Off: guide Bird with the mouse |
+| Fast forward | 2x, 3x, 4x, 6x or 8x, used by Tab / F6 |
+| Dev menu | Off / On: start in the game's developer menu |
 
-Press **Enter** to start the game, **S** to save your settings, and **Esc** to
-quit. Selecting English automatically creates the translated ROM from your
-Japanese ROM and the bundled patch.
+Press **Play** (or **Enter**) to start the game; your settings are saved at
+the same time. **Save settings** (or **S**) saves without playing,
+**Controls** (or **F1**) lists every control, and **Esc** quits. Selecting
+English automatically creates the translated ROM from your Japanese ROM and
+the bundled patch.
 
 Japanese and English use separate game files and separate save/config folders,
 so your progress in one language does not affect the other.
@@ -95,24 +103,37 @@ so your progress in one language does not affect the other.
 
 ### Controls
 
-| N64 button | Keyboard | Gamepad |
-|---|---|---|
-| A | Enter / Space | A |
-| B | Left Shift / Right Shift / Z | B or Y |
-| Z | X | X, L or R |
-| Start | C / Backspace | Start or Back |
-| D-pad | Arrow keys or WASD | D-pad |
-| Analog stick | — | Left stick |
+| N64 button | Keyboard | Gamepad | Mouse |
+|---|---|---|---|
+| A | Enter / Space | A | Left click |
+| B | Left Shift / Right Shift / Z | B or Y | Right click |
+| Z | X | X | Middle click |
+| Start | C / Backspace | Start or Back | — |
+| L / R | Q / E | LB / RB | Back / forward side buttons |
+| C-left / C-right | J / L | — | Wheel up / down (item bar) |
+| C-up / C-down | I / K | — | — |
+| D-pad | Arrow keys or WASD | D-pad | — |
+| Analog stick | — | Left stick | Move (Bird or the menu hand) |
 
-Gamepads are supported through SDL2 and can be plugged in while the game is
-running.
+You talk to Josette through Bird, the game's cursor. With the mouse, Bird (or
+the pointing hand in menus) simply follows the pointer; the stick still works
+too. Gamepads are supported through SDL2 and can be plugged in while the game
+is running.
 
 ### In-game hotkeys
 
 | Key | Action |
 |---|---|
+| **Tab** (hold) | Fast forward |
+| **F6** | Fast forward on / off |
+| **F7** | Change the fast-forward speed (2x, 3x, 4x, 6x, 8x) |
+| **F8** | Developer menu on / off (**R** opens it in game) |
 | **F9** | Toggle integer scaling ↔ stretch to screen |
 | **F11** | Toggle fullscreen |
+
+The window title shows `[>> 4x]` while fast forward is on. To skip the long
+opening, turn on the developer menu, choose **SCENE SELECT**, set scene 1-1
+(A / B change the scene, the C buttons the room) and press **L**.
 
 ### Saves
 

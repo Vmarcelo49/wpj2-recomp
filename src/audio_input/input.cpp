@@ -4,6 +4,9 @@
 
 #include "input.hpp"
 
+#include "devtools.hpp"
+#include "mouse_input.hpp"
+
 #include <SDL.h>
 
 #include <cmath>
@@ -137,6 +140,10 @@ namespace {
 }
 
 void input_poll() {
+    // One controller poll per game frame: developer scripts and the game
+    // hooks (developer menu, scene requests) advance here, on the game thread.
+    devtools::on_frame();
+
     std::lock_guard<std::mutex> lock(g_input_mtx);
     SDL_PumpEvents();
 
@@ -178,6 +185,11 @@ bool input_get(int controller_num, uint16_t* buttons, float* x, float* y) {
     } else if (controller_num < 4 && g_pads[controller_num] != nullptr) {
         b = gamepad_to_n64(g_pads[controller_num]);
         gamepad_analog(g_pads[controller_num], &ax, &ay);
+    }
+
+    if (controller_num == 0) {
+        devtools::apply_input(0, &b, &ax, &ay);
+        mouse::apply(&b, &ax, &ay);
     }
 
     *buttons = b;

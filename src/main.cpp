@@ -57,7 +57,11 @@
 #include "rt64_renderer.hpp"
 #include "audio.hpp"
 #include "input.hpp"
+#include "mouse_input.hpp"
 #include "rsp_dispatch.hpp"
+#include "devtools.hpp"
+#include "game_hooks.hpp"
+#include "speed_control.hpp"
 
 // Toggle renderer scaling mode (integer ↔ stretch). Defined in rt64_renderer.cpp.
 namespace wpj2 {
@@ -74,6 +78,24 @@ extern const char* get_rom_name();
 // Global SDL window pointer used by gfx callbacks (declared before use).
 static SDL_Window* g_sdl_window = nullptr;
 static bool g_fullscreen = false;
+static constexpr const char* WPJ2_WINDOW_TITLE = "Wonder Project J2 - Recompiled";
+
+// Shows fast forward / developer menu state in the window title. Main thread.
+static void update_window_title() {
+    static std::string current = WPJ2_WINDOW_TITLE;
+    std::string title = WPJ2_WINDOW_TITLE;
+    const std::string speed = wpj2::speed::status_text();
+    if (!speed.empty()) {
+        title += "  [" + speed + "]";
+    }
+    if (wpj2::game::debug_menu_enabled()) {
+        title += "  [DEV MENU: R]";
+    }
+    if (title != current) {
+        SDL_SetWindowTitle(g_sdl_window, title.c_str());
+        current = title;
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Build variant selection.
@@ -145,14 +167,41 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
     // Poll SDL events: quit, key presses for scaling toggle, etc.
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
+        if (wpj2::devtools::handle_event(event) || wpj2::mouse::handle_event(event)) {
+            continue;
+        }
         if (event.type == SDL_QUIT) {
             ultramodern::quit();
         }
+        else if (event.type == SDL_WINDOWEVENT &&
+                 event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+            // A Tab release that happens in another window never reaches us.
+            wpj2::speed::set_held(false);
+        }
+        else if (event.type == SDL_KEYUP && event.key.keysym.scancode == SDL_SCANCODE_TAB) {
+            wpj2::speed::set_held(false);
+        }
         else if (event.type == SDL_KEYDOWN) {
             switch (event.key.keysym.scancode) {
+                case SDL_SCANCODE_TAB:
+                    // Hold Tab to fast forward.
+                    wpj2::speed::set_held(true);
+                    break;
+                case SDL_SCANCODE_F6:
+                    if (!event.key.repeat) wpj2::speed::toggle_latched();
+                    break;
+                case SDL_SCANCODE_F7:
+                    if (!event.key.repeat) wpj2::speed::cycle_fast_forward_speed();
+                    break;
+                case SDL_SCANCODE_F8:
+                    // The game's own developer menu: SCENE / FILM / EVENT SELECT.
+                    if (!event.key.repeat) {
+                        wpj2::game::set_debug_menu_enabled(!wpj2::game::debug_menu_enabled());
+                    }
+                    break;
                 case SDL_SCANCODE_F9:
                     // F9 avoids conflicting with the S/D-pad-down game input.
-                    wpj2::toggle_renderer_scaling();
+                    wpj2::mouse::set_fill_window(!wpj2::toggle_renderer_scaling());
                     break;
                 case SDL_SCANCODE_F11:
                     // Toggle fullscreen
@@ -168,6 +217,8 @@ void wpj2_gfx_update_gfx(void* gfx_data) {
             }
         }
     }
+    wpj2::mouse::refresh_cursor();
+    update_window_title();
 }
 
 // ============================================================================
@@ -194,6 +245,20 @@ bool env_flag(const char* name, bool fallback) {
         std::strcmp(value, "yes") == 0) return true;
     if (std::strcmp(value, "0") == 0 || std::strcmp(value, "false") == 0 ||
         std::strcmp(value, "no") == 0) return false;
+    return fallback;
+}
+
+int env_int(const char* name, int fallback, int min_value, int max_value) {
+    const char* value = std::getenv(name);
+    if (value == nullptr || *value == '\0') return fallback;
+    try {
+        size_t consumed = 0;
+        int parsed = std::stoi(value, &consumed);
+        if (consumed == std::strlen(value)) {
+            return std::max(min_value, std::min(max_value, parsed));
+        }
+    } catch (...) {
+    }
     return fallback;
 }
 
@@ -281,8 +346,21 @@ int main(int argc, char** argv) {
     if (g_fullscreen) {
         SDL_SetWindowFullscreen(g_sdl_window, SDL_WINDOW_FULLSCREEN_DESKTOP);
     }
-    wpj2::set_renderer_scaling(env_flag("WPJ2_INTEGER_SCALING", true));
+    const bool integer_scaling = env_flag("WPJ2_INTEGER_SCALING", true);
+    wpj2::set_renderer_scaling(integer_scaling);
     wpj2::audio_set_volume(env_volume());
+
+    // Mouse steers Bird (the game's cursor); on by default.
+    wpj2::mouse::init(g_sdl_window);
+    wpj2::mouse::set_fill_window(!integer_scaling);
+    wpj2::mouse::set_enabled(env_flag("WPJ2_MOUSE", true));
+
+    // Fast forward speed (Tab / F6) and the developer menu (F8).
+    wpj2::speed::set_fast_forward_speed(
+        static_cast<uint32_t>(env_int("WPJ2_FF_SPEED", static_cast<int>(wpj2::speed::kDefaultSpeed), 2, 16)));
+    if (env_flag("WPJ2_DEBUG_MENU", false)) {
+        wpj2::game::set_debug_menu_enabled(true);
+    }
 
     fprintf(stderr, "[WPJ2] Native resolution: %dx%d, initial window: %dx%d (2x)\n",
             NATIVE_W, NATIVE_H, NATIVE_W * INITIAL_SCALE, NATIVE_H * INITIAL_SCALE);
@@ -331,7 +409,8 @@ int main(int argc, char** argv) {
         : std::filesystem::path(home_env) / ".config" / "wpj2-recomp";
     std::filesystem::create_directories(config_dir);
     recomp::register_config_path(config_dir);
-    fprintf(stderr, "[WPJ2] Config directory: %s\n", config_dir.c_str());
+    fprintf(stderr, "[WPJ2] Config directory: %s\n", config_dir.string().c_str());
+    wpj2::devtools::init(config_dir);
 
     // Copy ROM into the config path so librecomp can find it.
     // librecomp looks for "<config_path>/<game_id>.z64".

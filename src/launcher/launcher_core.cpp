@@ -275,6 +275,18 @@ Config load_config(const std::filesystem::path& path, std::string* error) {
     }
     config.audio_volume = std::clamp(config.audio_volume, 0, 100);
 
+    config.mouse_control = parse_bool(get_or(values, "mouse_control", "1"), true, error, "mouse_control");
+    config.debug_menu = parse_bool(get_or(values, "debug_menu", "0"), false, error, "debug_menu");
+    const auto ff_speed = get_or(values, "fast_forward_speed",
+                                 std::to_string(kDefaultFastForwardSpeed));
+    try {
+        config.fast_forward_speed = std::stoi(ff_speed);
+    } catch (...) {
+        set_error(error, "invalid fast_forward_speed: " + ff_speed);
+    }
+    config.fast_forward_speed = std::clamp(config.fast_forward_speed,
+                                           kMinFastForwardSpeed, kMaxFastForwardSpeed);
+
     const auto api = get_or(values, "graphics_api", config.graphics_api);
     if (api == "Auto" || api == "auto" || api == "D3D12" || api == "d3d12" ||
         api == "Vulkan" || api == "vulkan" || api == "Metal" || api == "metal") {
@@ -312,6 +324,9 @@ bool save_config(const std::filesystem::path& path, const Config& config, std::s
          << "integer_scaling=" << (config.integer_scaling ? 1 : 0) << "\n"
          << "audio_volume=" << config.audio_volume << "\n"
          << "graphics_api=" << config.graphics_api << "\n"
+         << "mouse_control=" << (config.mouse_control ? 1 : 0) << "\n"
+         << "fast_forward_speed=" << config.fast_forward_speed << "\n"
+         << "debug_menu=" << (config.debug_menu ? 1 : 0) << "\n"
          << "skip_launcher=" << (config.skip_launcher ? 1 : 0) << "\n";
     return bool(file);
 }
@@ -475,6 +490,24 @@ bool discover_patch(Config& config) {
     return false;
 }
 
+std::filesystem::path rom_folder() {
+    if (const char* override = std::getenv("WPJ2_LAUNCH_DIR")) {
+        if (*override != '\0') return std::filesystem::path(override);
+    }
+    const auto exe_dir = current_exe_dir();
+    if (!exe_dir.empty()) return exe_dir;
+    std::error_code ec;
+    const auto cwd = std::filesystem::current_path(ec);
+    return ec ? std::filesystem::path(".") : cwd;
+}
+
+std::filesystem::path find_game_executable(const Config& config, Variant variant) {
+    const auto& configured = variant == Variant::En ? config.game_en : config.game_jp;
+    const auto path = resolve_executable(configured, variant);
+    std::error_code ec;
+    return std::filesystem::is_regular_file(path, ec) ? path : std::filesystem::path{};
+}
+
 bool apply_ips(const std::filesystem::path& jp_rom,
                const std::filesystem::path& ips,
                const std::filesystem::path& output,
@@ -616,6 +649,10 @@ LaunchPlan make_plan(const Config& config, std::string* error) {
     plan.environment.emplace_back("WPJ2_INTEGER_SCALING", config.integer_scaling ? "1" : "0");
     plan.environment.emplace_back("WPJ2_AUDIO_VOLUME", std::to_string(config.audio_volume));
     plan.environment.emplace_back("WPJ2_GRAPHICS_API", config.graphics_api);
+    plan.environment.emplace_back("WPJ2_MOUSE", config.mouse_control ? "1" : "0");
+    plan.environment.emplace_back("WPJ2_FF_SPEED", std::to_string(std::clamp(
+        config.fast_forward_speed, kMinFastForwardSpeed, kMaxFastForwardSpeed)));
+    plan.environment.emplace_back("WPJ2_DEBUG_MENU", config.debug_menu ? "1" : "0");
     return plan;
 }
 

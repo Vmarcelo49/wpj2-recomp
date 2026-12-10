@@ -60,24 +60,66 @@ cd /home/marcelo/Agent/wpj2-recomp
 ./src/launcher/build.sh ./build/wpj2-launcher
 ```
 
-The SDL UI uses Roboto Regular, licensed under SIL OFL 1.1. The TTF and its
-license are kept in `resources/fonts/`; `scripts/generate_launcher_font.py`
-bakes antialiased printable ASCII into `src/launcher/embedded_font.hpp`, which
-is rendered through an SDL texture with linear filtering. The launcher does
-not need a runtime font library.
+The SDL UI uses Roboto (SIL OFL 1.1). The TTF and its license are kept in
+`resources/fonts/`; `scripts/generate_launcher_font.py` bakes antialiased
+printable ASCII for four faces (Regular 14/18 px, Bold 18/36 px), cropped to
+each glyph's ink, into `src/launcher/embedded_font.hpp`. The launcher packs
+them into SDL textures at startup and needs no runtime font library.
+
+### Look and feel
+
+The UI copies the look of the game's own menus rather than any of its art:
+everything is drawn at runtime with `SDL_RenderGeometry` (antialiased
+polygons, SDL 2.0.18+). Settings sit on parchment pinned to wooden boards,
+the chosen value gets the game's light-blue box, a pointing hand marks the
+focused row, and an olive message box with a golden rim describes it. A small
+bird watches the hand from its log. The layout is a 960x600 canvas scaled to
+fit the window; the sky, sea and forest behind it fill any extra space.
+
+### ROM page
 
 On startup the launcher searches the folder containing the running executable
 (and, for AppImages, the folder containing the AppImage) for a valid Japanese
-or English ROM. If none is found, it shows only the ROM prompt and a "Check
-for Rom" button. Clicking the button or pressing Enter repeats the search.
+or English ROM. If none is found, the board shows that folder, a drop target
+and two actions: **Check again** and **Open folder** (`SDL_OpenURL`). Dropping
+a ROM on the window verifies it and selects it; the search also runs again
+when the window regains focus.
 
-When a ROM is found, the SDL UI has one keyboard-driven screen:
+### Settings page
 
-- Up/Down: select a row.
-- Left/Right: change language, fullscreen, integer scaling, volume, or graphics API.
-- Enter: validate ROM and launch the matching executable.
-- S: save the INI config.
-- Esc: quit.
+| Row | Values | Config key / game variable |
+|---|---|---|
+| Language | Japanese, English | `variant` / `WPJ2_VARIANT` |
+| Mode | Window, Fullscreen | `fullscreen` / `WPJ2_FULLSCREEN` |
+| Scaling | Integer, Stretch | `integer_scaling` / `WPJ2_INTEGER_SCALING` |
+| Renderer | Auto, D3D12 (Windows), Vulkan | `graphics_api` / `WPJ2_GRAPHICS_API` |
+| Volume | 0–100 in steps of 5 | `audio_volume` / `WPJ2_AUDIO_VOLUME` |
+| Mouse | Off, On | `mouse_control` / `WPJ2_MOUSE` |
+| Fast forward | 2x 3x 4x 6x 8x | `fast_forward_speed` / `WPJ2_FF_SPEED` |
+| Dev menu | Off, On | `debug_menu` / `WPJ2_DEBUG_MENU` |
+
+Under the language row the launcher reports whether the selected version can
+start (ROM found, English ROM to be made from the Japanese one, patch or game
+executable missing). **Play** stays disabled, with the reason, until it can.
+
+Input:
+
+- Mouse: hover moves the hand, click a value, drag the volume slider, wheel
+  over the volume or speed rows.
+- Keyboard: Up/Down (or Tab) pick a row, Left/Right change it, Space cycles
+  a value, Enter plays (or runs the focused action), S saves, F1 or H shows
+  the controls, F5 searches for ROMs again, Esc quits.
+- Gamepad: D-pad or left stick, A activates, Start plays, Back shows the
+  controls.
+
+**Play** saves the INI config, prepares the ROM and launches the matching
+executable. **Controls** opens a sheet with the keyboard, mouse, gamepad and
+in-game hotkeys.
+
+For automated checks, `WPJ2_LAUNCHER_SCRIPT=<file>` feeds scripted input, one
+command per frame, in design coordinates: `move X Y`, `click X Y`,
+`rclick X Y`, `down X Y`, `up X Y`, `wheel N`, `key NAME` (SDL key names such
+as `Down` or `F1`), `drop PATH` and `wait MS`.
 
 A no-GUI path is available for scripts and testing:
 
@@ -108,6 +150,10 @@ config_dir=
 fullscreen=0
 integer_scaling=1
 audio_volume=100
+graphics_api=Auto
+mouse_control=1
+fast_forward_speed=4
+debug_menu=0
 skip_launcher=0
 ```
 
@@ -136,6 +182,10 @@ assemble the archive. The launcher itself does not trigger builds or uploads.
 | `WPJ2_FULLSCREEN=0|1` | Requested window mode |
 | `WPJ2_INTEGER_SCALING=0|1` | Requested scaling mode |
 | `WPJ2_AUDIO_VOLUME=0..100` | Requested volume |
+| `WPJ2_GRAPHICS_API` | Auto, D3D12, Vulkan or Metal |
+| `WPJ2_MOUSE=0|1` | Guide Bird with the mouse (default 1) |
+| `WPJ2_FF_SPEED=2..16` | Fast-forward multiplier for Tab / F6 (default 4) |
+| `WPJ2_DEBUG_MENU=0|1` | Start in the game's developer menu (default 0) |
 
 `WPJ2_ROM` and `WPJ2_CONFIG_DIR` are already honored by `src/main.cpp`.
 The other five are emitted by the launcher but require the game-side

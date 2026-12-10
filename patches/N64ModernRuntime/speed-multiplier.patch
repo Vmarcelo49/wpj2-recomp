@@ -1,0 +1,150 @@
+--- a/ultramodern/include/ultramodern/ultramodern.hpp
++++ b/ultramodern/include/ultramodern/ultramodern.hpp
+@@ -102,10 +102,16 @@
+ void submit_rsp_task(RDRAM_ARG PTR(OSTask) task);
+ void send_si_message();
+ uint32_t get_speed_multiplier();
++// Change how many times faster than real time the game clock runs (1 = normal speed).
++// The game clock stays continuous across changes, so timers and VI pacing do not jump.
++void set_speed_multiplier(uint32_t multiplier);
+ 
+ // Time
+ std::chrono::high_resolution_clock::time_point get_start();
++// Elapsed time on the game clock, which runs get_speed_multiplier() times faster than real time.
+ std::chrono::high_resolution_clock::duration time_since_start();
++// Converts a game clock timestamp (as returned by time_since_start) to a host time point.
++std::chrono::high_resolution_clock::time_point game_time_to_host(std::chrono::high_resolution_clock::duration game_time);
+ void measure_input_latency();
+ void sleep_milliseconds(uint32_t millis);
+ void sleep_until(const std::chrono::high_resolution_clock::time_point& time_point);
+--- a/ultramodern/src/events.cpp
++++ b/ultramodern/src/events.cpp
+@@ -195,7 +195,8 @@
+ 
+     while (!exited) {
+         // Determine the next VI time (more accurate than adding 16ms each VI interrupt)
+-        auto next = ultramodern::get_start() + (total_vis * 1000000us) / (60 * ultramodern::get_speed_multiplier());
++        // The VI schedule follows the game clock, which runs faster than real time while fast forwarding.
++        auto next = ultramodern::game_time_to_host((total_vis * 1000000us) / 60);
+         //if (next > std::chrono::high_resolution_clock::now()) {
+         //    printf("Sleeping for %" PRIu64 " us to get from %" PRIu64 " us to %" PRIu64 " us \n",
+         //        (next - std::chrono::high_resolution_clock::now()) / 1us,
+@@ -212,7 +213,7 @@
+         ultramodern::sleep_until(next);
+         auto time_now = ultramodern::time_since_start();
+         // Calculate how many VIs have passed
+-        uint64_t new_total_vis = (time_now * (60 * ultramodern::get_speed_multiplier()) / 1000ms) + 1;
++        uint64_t new_total_vis = (time_now * 60 / 1000ms) + 1;
+         if (new_total_vis > total_vis + 1) {
+             //printf("Skipped % " PRId64 " frames in VI interupt thread!\n", new_total_vis - total_vis - 1);
+         }
+--- a/ultramodern/src/timer.cpp
++++ b/ultramodern/src/timer.cpp
+@@ -1,3 +1,6 @@
++#include <algorithm>
++#include <atomic>
++#include <mutex>
+ #include <thread>
+ #include <variant>
+ #include <set>
+@@ -15,10 +18,30 @@
+ static std::chrono::high_resolution_clock::time_point start_time = std::chrono::high_resolution_clock::now();
+ // Offset of the duration since program start used to calculate the value for osGetTime. 
+ static int64_t ostime_offset = 0;
+-// Game speed multiplier (1 means no speedup)
+-constexpr uint32_t speed_multiplier = 1;
+-// N64 CPU counter ticks per millisecond
+-constexpr uint32_t counter_per_ms = 46'875 * speed_multiplier;
++// N64 CPU counter ticks per millisecond of game time
++constexpr uint32_t counter_per_ms = 46'875;
++// Highest supported game speed multiplier.
++constexpr uint32_t max_speed_multiplier = 16;
++
++// The game runs on its own clock. At speed multiplier 1 it matches the host clock; a higher
++// multiplier makes it advance that many times faster (fast forward). Each multiplier change
++// rebases the clock at the current instant, so game time never jumps or goes backwards.
++namespace {
++    struct GameClock {
++        std::mutex mutex;
++        uint32_t multiplier = 1;
++        std::chrono::high_resolution_clock::time_point base_host = start_time;
++        std::chrono::high_resolution_clock::duration base_game{0};
++    };
++
++    GameClock game_clock;
++    std::atomic<uint32_t> current_speed_multiplier{1};
++}
++
++static std::chrono::high_resolution_clock::duration game_time_at(std::chrono::high_resolution_clock::time_point host_time) {
++    std::lock_guard lock{ game_clock.mutex };
++    return game_clock.base_game + (host_time - game_clock.base_host) * game_clock.multiplier;
++}
+ 
+ struct OSTimer {
+     PTR(OSTimer) unused1;
+@@ -37,7 +60,10 @@
+     PTR(OSTimer) timer;
+ };
+ 
+-using Action = std::variant<AddTimerAction, RemoveTimerAction>;
++// Wakes the timer thread so it recomputes its wait after the game speed changed.
++struct RefreshTimersAction {};
++
++using Action = std::variant<AddTimerAction, RemoveTimerAction, RefreshTimersAction>;
+ 
+ struct {
+     std::thread thread;
+@@ -59,11 +85,11 @@
+ }
+ 
+ std::chrono::high_resolution_clock::time_point ticks_to_timepoint(uint64_t ticks) {
+-    return start_time + ticks_to_duration(ticks);
++    return ultramodern::game_time_to_host(ticks_to_duration(ticks));
+ }
+ 
+ uint64_t time_now() {
+-    return duration_to_ticks(std::chrono::high_resolution_clock::now() - start_time);
++    return duration_to_ticks(game_time_at(std::chrono::high_resolution_clock::now()));
+ }
+ 
+ void timer_thread(RDRAM_ARG1) {
+@@ -146,7 +172,24 @@
+ }
+ 
+ uint32_t ultramodern::get_speed_multiplier() {
+-    return speed_multiplier;
++    return current_speed_multiplier.load();
++}
++
++void ultramodern::set_speed_multiplier(uint32_t multiplier) {
++    multiplier = std::clamp<uint32_t>(multiplier, 1, max_speed_multiplier);
++    {
++        std::lock_guard lock{ game_clock.mutex };
++        if (multiplier == game_clock.multiplier) {
++            return;
++        }
++        auto host_now = std::chrono::high_resolution_clock::now();
++        game_clock.base_game += (host_now - game_clock.base_host) * game_clock.multiplier;
++        game_clock.base_host = host_now;
++        game_clock.multiplier = multiplier;
++    }
++    current_speed_multiplier.store(multiplier);
++    // A timer that is already being waited on was scheduled with the old speed.
++    timer_context.action_queue.enqueue(RefreshTimersAction{});
+ }
+ 
+ std::chrono::high_resolution_clock::time_point ultramodern::get_start() {
+@@ -154,7 +197,12 @@
+ }
+ 
+ std::chrono::high_resolution_clock::duration ultramodern::time_since_start() {
+-    return std::chrono::high_resolution_clock::now() - start_time;
++    return game_time_at(std::chrono::high_resolution_clock::now());
++}
++
++std::chrono::high_resolution_clock::time_point ultramodern::game_time_to_host(std::chrono::high_resolution_clock::duration game_time) {
++    std::lock_guard lock{ game_clock.mutex };
++    return game_clock.base_host + (game_time - game_clock.base_game) / game_clock.multiplier;
+ }
+ 
+ extern "C" u32 osGetCount() {

@@ -17,7 +17,9 @@ fi
 
 mkdir -p -- "$(dirname -- "${OUTPUT}")"
 # shellcheck disable=SC2046
+VERSION="$(head -n 1 "${REPO_ROOT}/VERSION")"
 g++ -std=c++20 -O2 -Wall -Wextra -Wpedantic \
+    -DWPJ2_VERSION="\"${VERSION}\"" \
     $(pkg-config --cflags sdl2) \
     "${SCRIPT_DIR}/main.cpp" "${SCRIPT_DIR}/launcher_core.cpp" \
     -o "${OUTPUT}" \

@@ -278,6 +278,32 @@ else()
     message(STATUS "N64ModernRuntime MSVC warning patch already present")
 endif()
 
+# Runtime-adjustable game speed (fast forward). Applied after the patches above,
+# because it touches events.cpp after vi-null-mode.patch.
+set(WPJ2_RUNTIME_SPEED_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/N64ModernRuntime/speed-multiplier.patch")
+set(WPJ2_RUNTIME_ULTRAMODERN_HEADER "${WPJ2_RUNTIME_DIR}/ultramodern/include/ultramodern/ultramodern.hpp")
+file(READ "${WPJ2_RUNTIME_ULTRAMODERN_HEADER}" wpj2_runtime_ultramodern_header)
+string(FIND "${wpj2_runtime_ultramodern_header}" "void set_speed_multiplier(uint32_t multiplier);" wpj2_speed_patch_marker)
+if(wpj2_speed_patch_marker EQUAL -1)
+    execute_process(
+        COMMAND git -C "${WPJ2_RUNTIME_DIR}" apply --check "${WPJ2_RUNTIME_SPEED_PATCH}"
+        RESULT_VARIABLE speed_patch_can_apply
+        OUTPUT_QUIET ERROR_QUIET)
+    if(speed_patch_can_apply EQUAL 0)
+        execute_process(
+            COMMAND git -C "${WPJ2_RUNTIME_DIR}" apply "${WPJ2_RUNTIME_SPEED_PATCH}"
+            RESULT_VARIABLE speed_patch_result)
+        if(NOT speed_patch_result EQUAL 0)
+            message(FATAL_ERROR "Applying ${WPJ2_RUNTIME_SPEED_PATCH} failed")
+        endif()
+        message(STATUS "Applied N64ModernRuntime patch: speed-multiplier.patch")
+    else()
+        message(FATAL_ERROR "Cannot apply ${WPJ2_RUNTIME_SPEED_PATCH}; unexpected runtime changes")
+    endif()
+else()
+    message(STATUS "N64ModernRuntime speed multiplier patch already present")
+endif()
+
 set(RT64_SDL_WINDOW_VULKAN ON CACHE BOOL "" FORCE)
 set(RT64_STATIC ON CACHE BOOL "" FORCE)
 # RT64 vendors zstd for static linking; its CLI tools are not release artifacts.
@@ -413,8 +439,14 @@ add_executable(wpj2
     ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics/rt64_renderer.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_input/audio.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_input/input.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_input/mouse_input.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rsp/rsp_dispatch.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/game/register_overlays.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game/game_memory.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game/game_hooks.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game/bird_cursor.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game/speed_control.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/devtools/devtools.cpp
     ${WPJ2_ICON_RC}
 )
 
@@ -441,6 +473,8 @@ target_include_directories(wpj2 PRIVATE
     ${WPJ2_SDL2_INCLUDE_DIRS}
     ${CMAKE_CURRENT_SOURCE_DIR}/src/graphics
     ${CMAKE_CURRENT_SOURCE_DIR}/src/audio_input
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/game
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/devtools
     ${CMAKE_CURRENT_SOURCE_DIR}/src/rsp
     "${WPJ2_GENERATED_DIR}"
     ${CMAKE_CURRENT_SOURCE_DIR}/lib/RT64/src/hle
@@ -524,6 +558,9 @@ if(WPJ2_BUILD_LAUNCHER)
         ${WPJ2_ICON_RC}
     )
     target_link_libraries(wpj2-launcher PRIVATE ${WPJ2_SDL2_LIBRARIES})
+    # Shown in the launcher's corner.
+    file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" WPJ2_LAUNCHER_VERSION LIMIT_COUNT 1)
+    target_compile_definitions(wpj2-launcher PRIVATE WPJ2_VERSION="${WPJ2_LAUNCHER_VERSION}")
     target_include_directories(wpj2-launcher PRIVATE ${WPJ2_SDL2_INCLUDE_DIRS})
     set_target_properties(wpj2-launcher PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}

@@ -12,6 +12,11 @@ namespace wpj2_launcher {
 
 enum class Variant { Jp, En };
 
+// Fast-forward multipliers the game accepts (WPJ2_FF_SPEED).
+constexpr int kMinFastForwardSpeed = 2;
+constexpr int kMaxFastForwardSpeed = 16;
+constexpr int kDefaultFastForwardSpeed = 4;
+
 struct Config {
     Variant variant = Variant::Jp;
     std::filesystem::path jp_rom = "input/wpj2.j1.z64";
@@ -24,6 +29,9 @@ struct Config {
     bool integer_scaling = true;
     int audio_volume = 100;
     std::string graphics_api = "Auto";
+    bool mouse_control = true;    // guide Bird with the mouse (WPJ2_MOUSE)
+    int fast_forward_speed = kDefaultFastForwardSpeed;  // WPJ2_FF_SPEED
+    bool debug_menu = false;      // the game's developer menu (WPJ2_DEBUG_MENU)
     bool skip_launcher = false;
 };
 
@@ -57,14 +65,21 @@ bool discover_roms(Config& config);
 // Locate the bundled IPS patch in release layouts.
 bool discover_patch(Config& config);
 
+// The folder searched first for a ROM: beside the AppImage or the launcher.
+std::filesystem::path rom_folder();
+
+// The game executable make_plan would start for this variant, or an empty
+// path when it cannot be found.
+std::filesystem::path find_game_executable(const Config& config, Variant variant);
+
 bool apply_ips(const std::filesystem::path& jp_rom,
                const std::filesystem::path& ips,
                const std::filesystem::path& output,
                std::string* error = nullptr);
 
-// Ensures en_rom exists and is valid. If generate_missing is true, an invalid
-// or missing English ROM is rebuilt from jp_rom plus the tracked IPS patch.
-bool ensure_en_rom(const Config& config, bool generate_missing, std::string* error = nullptr);
+// Ensures en_rom exists and is valid. An invalid or missing English ROM is
+// rebuilt from jp_rom plus the tracked IPS patch.
+bool ensure_en_rom(const Config& config, std::string* error = nullptr);
 
 LaunchPlan make_plan(const Config& config, std::string* error = nullptr);
 std::string describe_plan(const LaunchPlan& plan);
