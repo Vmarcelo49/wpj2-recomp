@@ -73,7 +73,7 @@ jobs:
           Copy-Item lib/RT64/src/contrib/dxc/bin/x64/dxil.dll release/bin/
           Copy-Item lib/RT64/src/contrib/dxc/bin/x64/dxc.exe release/bin/
           Copy-Item patches/Wpj2e_v1_z64.ips release/share/wpj2-recomp/patches/
-          Copy-Item LICENSE, README.md, VERSION release/share/wpj2-recomp/
+          Copy-Item LICENSE, README.md, CHANGELOG.md, VERSION release/share/wpj2-recomp/
           Copy-Item resources/fonts/Roboto-OFL.txt, resources/fonts/NotoSansCJK-OFL.txt release/share/wpj2-recomp/
           Copy-Item docs/* release/share/wpj2-recomp/docs/
           @{

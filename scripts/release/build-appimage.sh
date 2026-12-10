@@ -240,7 +240,7 @@ install -m 644 -- "$repo_root/resources/icons/hicolor/256x256/apps/wpj2.png" "$a
 
 install -m 644 -- "$repo_root/patches/Wpj2e_v1_z64.ips" \
     "$appdir/usr/share/wpj2/patches/Wpj2e_v1_z64.ips"
-install -m 644 -- "$repo_root/LICENSE" "$repo_root/README.md" \
+install -m 644 -- "$repo_root/LICENSE" "$repo_root/README.md" "$repo_root/CHANGELOG.md" \
     "$repo_root/docs/13-english-patch.md" \
     "$repo_root/resources/fonts/Roboto-OFL.txt" "$repo_root/resources/fonts/NotoSansCJK-OFL.txt" \
     "$appdir/usr/share/doc/wpj2/"

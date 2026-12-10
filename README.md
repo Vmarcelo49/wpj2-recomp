@@ -195,6 +195,7 @@ the original copyright holders.
 
 ## More information
 
+- [Changelog](CHANGELOG.md) — what changed in each release
 - [Building and packaging](docs/BUILDING.md) — source builds, toolchain, release scripts, tests
 - [English translation details](docs/13-english-patch.md)
 - [Launcher details](docs/17-launcher.md)
